@@ -1,4 +1,5 @@
 import time
+import re
 import json
 from kubernetes import client
 
@@ -253,3 +254,118 @@ class Base:
                 logging(f"Getting {engine_type} instance manager pod on node {node_name} error: {e} ... ({i})")
             time.sleep(self.retry_interval)
         assert False, f"Failed to get running {engine_type} instance manager pod on node {node_name} after {self.retry_count} attempts"
+
+    # Node group settings resolve per node, so the checks below look at the
+    # instance manager pod that is actually scheduled on a node (spec.nodeName)
+    # instead of trusting the longhorn.io/node label only.
+    def list_instance_manager_pods_on_node(self, node_name, engine_type="v2"):
+        label_selector = f"longhorn.io/component=instance-manager,longhorn.io/data-engine={engine_type}"
+        pods = list_pods(constant.LONGHORN_NAMESPACE, label_selector)
+        return [pod for pod in pods if pod.spec.node_name == node_name]
+
+    @staticmethod
+    def _quantity_to_number(quantity):
+        quantity = str(quantity).strip()
+        suffixes = {
+            "Ki": 1024, "Mi": 1024 ** 2, "Gi": 1024 ** 3, "Ti": 1024 ** 4,
+            "k": 1000, "K": 1000, "M": 1000 ** 2, "G": 1000 ** 3, "T": 1000 ** 4,
+        }
+        for suffix, multiplier in suffixes.items():
+            if quantity.endswith(suffix):
+                return float(quantity[:-len(suffix)]) * multiplier
+        if quantity.endswith("m"):
+            return float(quantity[:-1]) / 1000
+        return float(quantity)
+
+    def _is_quantity_equal(self, actual, expected):
+        if actual is None:
+            return False
+        if str(actual) == str(expected):
+            return True
+        try:
+            return self._quantity_to_number(actual) == self._quantity_to_number(expected)
+        except ValueError:
+            return False
+
+    @staticmethod
+    def _get_container_env_value(container, env_name):
+        for env in container.env or []:
+            if env.name == env_name:
+                return env.value if env.value is not None else ""
+        return None
+
+    @staticmethod
+    def _get_spdk_cpumask_from_args(container):
+        args = " ".join((container.command or []) + (container.args or []))
+        match = re.search(r"--spdk-cpumask[=\s]+[\"']?(0x[0-9a-fA-F]+)", args)
+        return match.group(1) if match else None
+
+    def _wait_for_instance_manager_pods_on_node(self, node_name, engine_type, description, check):
+        """Wait until every live instance manager pod of engine_type on
+        node_name is Running and satisfies check(container) -> (ok, detail).
+
+        Pods being terminated are ignored so a pod recreation triggered by a
+        node group setting change does not fail the check while the old pod
+        is still going away.
+        """
+        details = []
+        for i in range(self.retry_count):
+            details = []
+            all_matched = False
+            try:
+                pods = self.list_instance_manager_pods_on_node(node_name, engine_type)
+                live_pods = [pod for pod in pods if pod.metadata.deletion_timestamp is None]
+                matched = 0
+                for pod in live_pods:
+                    container = pod.spec.containers[0]
+                    ok, detail = check(container)
+                    details.append(f"{pod.metadata.name}: phase={pod.status.phase}, {detail}")
+                    if ok and pod.status.phase == "Running":
+                        matched += 1
+                all_matched = len(live_pods) > 0 and matched == len(live_pods)
+            except Exception as e:
+                details = [f"error: {e}"]
+            if all_matched:
+                logging(f"{engine_type} instance manager pod on node {node_name} has {description}: {details}")
+                return
+            logging(f"Waiting for {engine_type} instance manager pod on node {node_name} to have {description} ... ({i}) {details}")
+            time.sleep(self.retry_interval)
+        assert False, f"{engine_type} instance manager pod on node {node_name} does not have {description}: {details}"
+
+    def wait_for_instance_manager_pod_spdk_cpumask(self, node_name, mask, engine_type="v2"):
+        def check(container):
+            actual = self._get_spdk_cpumask_from_args(container)
+            return (actual is not None and actual.lower() == str(mask).lower(),
+                    f"spdk-cpumask={actual}")
+        self._wait_for_instance_manager_pods_on_node(node_name, engine_type, f"spdk cpumask {mask}", check)
+
+    def wait_for_instance_manager_pod_resource_requests(self, node_name, cpu, memory, engine_type="v2"):
+        def check(container):
+            requests = (container.resources.requests if container.resources else None) or {}
+            actual_cpu = requests.get("cpu")
+            actual_memory = requests.get("memory")
+            ok = self._is_quantity_equal(actual_cpu, cpu) and self._is_quantity_equal(actual_memory, memory)
+            return ok, f"requests={requests}"
+        self._wait_for_instance_manager_pods_on_node(
+            node_name, engine_type, f"cpu request {cpu} and memory request {memory}", check)
+
+    def wait_for_instance_manager_pod_env(self, node_name, env_name, contains=None, not_contains=None, engine_type="v2"):
+        def check(container):
+            value = self._get_container_env_value(container, env_name)
+            if value is None:
+                return False, f"env {env_name} is absent"
+            ok = (contains is None or contains in value) and \
+                 (not_contains is None or not_contains not in value)
+            return ok, f"env {env_name}={value}"
+        description = f"env {env_name}"
+        if contains is not None:
+            description += f" containing {contains}"
+        if not_contains is not None:
+            description += f" not containing {not_contains}"
+        self._wait_for_instance_manager_pods_on_node(node_name, engine_type, description, check)
+
+    def wait_for_instance_manager_pod_env_absent(self, node_name, env_name, engine_type="v2"):
+        def check(container):
+            value = self._get_container_env_value(container, env_name)
+            return value is None, f"env {env_name}={value}"
+        self._wait_for_instance_manager_pods_on_node(node_name, engine_type, f"no env {env_name}", check)
