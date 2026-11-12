@@ -55,6 +55,9 @@ Wait for sharemanager pod of ${workload_kind} ${workload_id} running
     ${volume_name} =    get_workload_volume_name    ${workload_name}
     wait_for_share_manager_pod_running    ${volume_name}
 
+Wait for sharemanager of volume ${volume_name} running
+    wait_for_share_manager_pod_running    ${volume_name}
+
 Wait for sharemanager pod of ${workload_kind} ${workload_id} deleted
     ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
     ${volume_name} =    get_workload_volume_name    ${workload_name}
