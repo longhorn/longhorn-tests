@@ -2,6 +2,8 @@ import os
 import time
 import json
 
+from robot.libraries.BuiltIn import BuiltIn
+
 from utility.utility import get_longhorn_client
 from utility.utility import get_retry_count_and_interval
 from utility.utility import logging
@@ -129,6 +131,21 @@ class Setting:
                     except Exception as e:
                         logging(f"Failed to set {setting_name}: {e}")
                     continue
+
+            # Optionally override the v2 value of the following settings with the
+            # robot variable passed by -v, other keys are kept as default.
+            if data_engine == "v2":
+                custom_v2_value = None
+                if setting_name == "default-nvme-tcp-nr-io-queues":
+                    custom_v2_value = BuiltIn().get_variable_value("${V2_NVME_TCP_NR_IO_QUEUES}", None)
+                elif setting_name == "data-engine-cpu-mask":
+                    custom_v2_value = BuiltIn().get_variable_value("${V2_DATA_ENGINE_CPU_MASK}", None)
+                elif setting_name == "guaranteed-instance-manager-cpu":
+                    custom_v2_value = BuiltIn().get_variable_value("${V2_GUARANTEED_INSTANCE_MANAGER_CPU}", None)
+                if custom_v2_value not in (None, ""):
+                    setting_values = json.loads(setting_default_value)
+                    setting_values["v2"] = str(custom_v2_value)
+                    setting_default_value = json.dumps(setting_values)
 
             s = client.by_id_setting(setting_name)
             if s.value != setting_default_value and not setting_readonly:
