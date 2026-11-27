@@ -110,6 +110,9 @@ class local_engine_keywords:
     def wait_for_local_engine_thin_pool_absent(self, node_name, disk_name):
         self.local_engine.wait_for_thin_pool_absent(node_name, disk_name)
 
+    def wait_for_local_engine_thin_pool_present(self, node_name, disk_name):
+        self.local_engine.wait_for_thin_pool_present(node_name, disk_name)
+
     def verify_local_engine_disk_spans_devices(
             self, node_name, disk_name, disk_path):
         self.local_engine.verify_lvm_disk_spans_devices(

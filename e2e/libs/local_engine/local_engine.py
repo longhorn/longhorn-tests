@@ -856,6 +856,31 @@ class LocalEngine:
             f"{last_output}"
         )
 
+    def wait_for_thin_pool_present(self, node_name, disk_name):
+        last_output = ""
+        vg_lookup = self._vg_lookup_command(
+            self._disk_uuid(node_name, disk_name))
+        for i in range(self.retry_count):
+            pod_name = self._get_local_instance_manager_pod(node_name)
+            if pod_name:
+                command = (
+                    vg_lookup +
+                    "lvs --devicesfile longhorn.devices --noheadings "
+                    f"\"$vg/{self.THIN_POOL_NAME}\" 2>/dev/null || true"
+                )
+                last_output = pod_exec(
+                    pod_name, LONGHORN_NAMESPACE, command).strip()
+                if last_output:
+                    logging(f"Thin pool for {disk_name} is present")
+                    return
+            logging(
+                f"Waiting for thin pool for {disk_name} to be present ... ({i})"
+            )
+            time.sleep(self.retry_interval)
+        raise AssertionError(
+            f"Thin pool {disk_name}/{self.THIN_POOL_NAME} does not exist"
+        )
+
     def wait_for_instance_managers_to_follow_lvm_disks(self):
         """Wait until every worker node runs a local instance manager pod
         exactly when its spec has an lvm disk."""

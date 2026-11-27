@@ -23,8 +23,7 @@ Test Local Engine CSI Volume Lifecycle
     ...    3. I/O continues without restarting the workload while the local instance manager restarts.
     ...    4. Data remains intact across CSI detach and reattach.
     ...    5. Deleting the PVC removes the LV, and deleting the disk removes it from the Node CR.
-    Given Use local engine provisioning mode    thick
-    And Add and verify local engine test disk
+    Given Add and verify local engine test disk
     And Create local engine CSI workload
     Then Verify local engine CSI workload backend
 
@@ -51,8 +50,7 @@ Test Local Engine Disk Registration By Device Alias
     ...    2. The volume group forms on the underlying device and the disk becomes schedulable.
     ...    3. A CSI volume is provisioned on the aliased disk and holds data.
     ...    4. Deleting the disk by the alias removes its VG and PV and leaves the device without LVM signatures.
-    Given Use local engine provisioning mode    thick
-    And Use stable device alias for local engine test disk
+    Given Use stable device alias for local engine test disk
     And Add and verify local engine test disk
     And Create local engine CSI workload
     Then Verify local engine CSI workload backend
@@ -78,8 +76,7 @@ Test Local Engine Disk Registration By Volume Group Name
     ...
     ...    Skips when the node host has no LVM tools to pre-create the volume group.
     [Teardown]    Clean up local engine test and remove host volume group
-    Given Use local engine provisioning mode    thick
-    And Use pre-created volume group local-engine-adopted-vg for local engine test disk
+    Given Use pre-created volume group local-engine-adopted-vg for local engine test disk
     And Add and verify adopted local engine test disk
     And Create local engine CSI workload
     Then Verify local engine CSI workload backend
@@ -97,8 +94,7 @@ Test Local Engine Volume Resize
     [Documentation]    Verify a local volume expands in place.
     ...    1. The LV and filesystem expand through CSI without losing data.
     ...    2. Sustained verified I/O survives a local instance-manager restart afterwards.
-    Given Use local engine provisioning mode    thick
-    And Add and verify local engine test disk
+    Given Add and verify local engine test disk
     And Create local engine CSI workload
     Then Verify local engine CSI workload backend
 
@@ -121,8 +117,7 @@ Test Local Engine Multi-Device Volume Group
     ...       and whose capacity spans both devices.
     ...    3. A CSI volume works on the disk and holds data.
     ...    4. Deleting the disk removes the volume group and leaves both devices without LVM signatures.
-    Given Use local engine provisioning mode    thick
-    And Require second local engine test disk
+    Given Require second local engine test disk
     And Add and verify multi-device local engine test disk
     And Create local engine CSI workload
     Then Verify local engine CSI workload backend
@@ -141,8 +136,7 @@ Test Local Engine Disk Path Validation
     ...    from a volume group in place, so a new path is rejected and the disk keeps the old one.
     ...    2. A device belongs to exactly one LVM disk: a second disk listing the same device,
     ...    and a disk listing a device twice, are rejected.
-    Given Use local engine provisioning mode    thick
-    And Require second local engine test disk
+    Given Require second local engine test disk
     And Add and verify local engine test disk
     Then Verify local engine test disk path change is rejected    ${LOCAL_ENGINE_SECOND_DISK_PATH}
     And Verify local engine test disk path change is rejected    ${LOCAL_ENGINE_DISK_PATH};${LOCAL_ENGINE_SECOND_DISK_PATH}
@@ -156,8 +150,7 @@ Test Local Engine Rejects Non-Empty Device
     ...    1. The disk whose device has an ext4 filesystem is reported not ready and names the device.
     ...    2. Removing the disk and wiping the device leaves the device clean.
     [Teardown]    Clean up local engine test and wipe second test disk device
-    Given Use local engine provisioning mode    thick
-    And Require second local engine test disk
+    Given Require second local engine test disk
     And Format second local engine test disk device
     When Add second local engine test disk and expect it not ready    existing filesystem or partition table
     And Remove second local engine test disk
@@ -170,8 +163,7 @@ Test Local Engine Capacity Scheduling And Metrics
     ...    1. The CSI provisioner advertises the LVM VG's capacity for its node.
     ...    2. Kubernetes schedules an unpinned pod onto the only node with local capacity.
     ...    3. Capacity, usage, reservation, throughput, IOPS, and latency are exported.
-    Given Use local engine provisioning mode    thick
-    And Add and verify local engine test disk
+    Given Add and verify local engine test disk
     And Create capacity-aware local engine CSI workload
     Then Verify local engine CSI workload backend
 
@@ -183,9 +175,9 @@ Test Local Engine Capacity Scheduling And Metrics
 
 Test Local Engine Thick Provisioning
     [Tags]    provisioning-mode    thick
-    [Documentation]    Verify the default StorageClass mode creates a thick LV without a thin pool.
-    Given Use local engine provisioning mode    thick
-    And Add and verify local engine test disk
+    [Documentation]    Verify the default disk and StorageClass mode creates a thick LV
+    ...    and the disk's volume group never carries a thin pool.
+    Given Add and verify local engine test disk
     And Create local engine CSI workload
     When Write 64 MB data to file provisioning-mode-data in deployment 0
     Then Verify local engine CSI workload backend
@@ -197,16 +189,23 @@ Test Local Engine Thick Provisioning
 
 Test Local Engine Thin Provisioning
     [Tags]    provisioning-mode    thin
-    [Documentation]    Verify thin provisioning, zeroing, accounting, and final pool removal.
-    Given Use local engine provisioning mode    thin
-    And Add and verify local engine test disk
-    And Create local engine CSI workload with provisioning mode    thin
-    When Write 64 MB data to file provisioning-mode-data in deployment 0
+    [Documentation]    Verify a thin disk carries its thin pool from disk creation to
+    ...    disk deletion, and thin volumes on it provision, zero, and account correctly.
+    Given Add and verify local engine test disk    thin
+    Then Verify local engine thin pool is present
+
+    # A thick volume must not land on the thin disk: modes are matched at scheduling.
+    When Create volume 0 with    size=1Gi    numberOfReplicas=1    dataLocality=strict-local    dataEngine=local
+    Then Wait for volume 0 condition Scheduled to be False
+    And Delete volume 0
+
+    When Create local engine CSI workload with provisioning mode    thin
+    And Write 64 MB data to file provisioning-mode-data in deployment 0
     Then Verify local engine CSI workload backend
     And Verify local engine provisioning backend    thin
 
     When Delete local engine CSI workload and verify backend cleanup
-    Then Verify local engine thin pool is absent
+    Then Verify local engine thin pool is present
     And Delete and verify local engine test disk
 
 Test Local Engine Volume Spec Validation
@@ -222,8 +221,7 @@ Test Local Engine Volume Spec Validation
     ...    4. Only the blockdev frontend is supported.
     ...
     ...    No disk is required: every case is rejected before scheduling.
-    Given Use local engine provisioning mode    thick
-    Then Create local engine volume 0 should be rejected    exactly one replica    numberOfReplicas=${3}
+    Given Create local engine volume 0 should be rejected    exactly one replica    numberOfReplicas=${3}
     And Create local engine volume 0 should be rejected    strict-local    dataLocality=disabled
     And Create local engine volume 0 should be rejected    shared access or migration    accessMode=RWX
     And Create local engine volume 0 should be rejected    shared access or migration    migratable=${True}
@@ -240,8 +238,7 @@ Test Local Engine Node Reboot With Attached Thick Volume
     ...       the LV inactive at boot and the instance manager must bring it back.
     ...    2. After the reboot the volume returns to healthy on the same LV without a
     ...       manual detach, and the workload's data is intact.
-    Given Use local engine provisioning mode    thick
-    And Add and verify local engine test disk
+    Given Add and verify local engine test disk
     And Create local engine CSI workload
     Then Verify local engine CSI workload backend
 
@@ -266,8 +263,7 @@ Test Local Engine Node Reboot With Attached Thin Volume
     [Documentation]    Verify an attached thin local volume survives a reboot of its node.
     ...    Whether the host activates thin LVs at boot depends on its LVM
     ...    configuration; the instance manager must not rely on it.
-    Given Use local engine provisioning mode    thin
-    And Add and verify local engine test disk
+    Given Add and verify local engine test disk    thin
     And Create local engine CSI workload with provisioning mode    thin
     Then Verify local engine CSI workload backend
 
@@ -295,8 +291,7 @@ Test Local Engine Instance Manager Follows LVM Disk
     ...       initializes through it.
     ...    3. A CSI volume works on that disk.
     ...    4. Deleting the last LVM disk removes the local instance manager again.
-    Given Use local engine provisioning mode    thick
-    Then Check local instance manager is absent on local engine test node
+    Given Check local instance manager is absent on local engine test node
     And Check local instance managers follow LVM disks on all worker nodes
 
     When Add and verify local engine test disk
