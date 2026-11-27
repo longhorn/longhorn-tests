@@ -18,7 +18,7 @@ class node_keywords:
         logging(f"Mount device /dev/longhorn/{disk_name} on node {node_name}")
         return self.node.mount_disk(disk_name, node_name)
 
-    def add_disk(self, disk_name, node_name, type, path, wait=True):
+    def add_disk(self, disk_name, node_name, type, path, wait=True, provisioning_mode=None):
         logging(f"Adding {type} type disk {disk_name} {path} to node {node_name}")
         disk = {
             f"{disk_name}": {
@@ -27,6 +27,8 @@ class node_keywords:
                 "allowScheduling": True
             }
         }
+        if provisioning_mode:
+            disk[disk_name]["provisioningMode"] = provisioning_mode
         self.node.add_disk(node_name, disk, wait)
 
     def get_default_block_disk_path_on_node(self, node_name, disk_path):

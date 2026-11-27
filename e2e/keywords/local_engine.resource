@@ -28,8 +28,6 @@ Set up local engine test
     Set Suite Variable    ${ORIGINAL_AUTO_DELETE_POD_SETTING}    ${auto_delete_setting}
     ${capacity_tracking_setting}=    get_setting    csi-storage-capacity-tracking
     Set Suite Variable    ${ORIGINAL_CAPACITY_TRACKING_SETTING}    ${capacity_tracking_setting}
-    ${provisioning_mode}=    get_setting    data-engine-provisioning-mode
-    Set Suite Variable    ${ORIGINAL_LOCAL_PROVISIONING_MODE}    ${provisioning_mode}
     ${local_data_engine_setting}=    get_setting    local-data-engine
     Set Suite Variable    ${ORIGINAL_LOCAL_DATA_ENGINE_SETTING}    ${local_data_engine_setting}
     Should Not Be Empty    ${node_name}    LOCAL_ENGINE_NODE must name the Kubernetes node used by the test
@@ -82,13 +80,6 @@ Clean up local engine test
         ...    csi-storage-capacity-tracking
         ...    ${capacity_tracking_setting}
     END
-    ${provisioning_mode}=    Get Variable Value    \${ORIGINAL_LOCAL_PROVISIONING_MODE}    ${NONE}
-    IF    $provisioning_mode is not None
-        Run Keyword And Ignore Error
-        ...    update_setting
-        ...    data-engine-provisioning-mode
-        ...    ${provisioning_mode}
-    END
 
 Create local engine volume ${volume_id} should be rejected
     [Documentation]    Attempt to create a local data engine volume whose spec the
@@ -109,16 +100,16 @@ Create local engine volume ${volume_id} should be rejected
     ...    backingImage=${backingImage}    frontend=${frontend}    retry=${False}
     Should Contain    ${err}    ${reason}
 
-Use local engine provisioning mode
-    [Arguments]    ${mode}
-    update_setting    data-engine-provisioning-mode    {"local":"${mode}"}
-
 Add and verify local engine test disk
+    [Documentation]    Register the test disk. The optional argument is the
+    ...    disk's immutable provisioning mode; lvm disks default to thick.
+    [Arguments]    ${provisioning_mode}=${EMPTY}
     add_disk
     ...    ${LOCAL_ENGINE_DISK_NAME}
     ...    ${LOCAL_ENGINE_NODE}
     ...    lvm
     ...    ${LOCAL_ENGINE_DISK_PATH}
+    ...    provisioning_mode=${provisioning_mode}
     wait_for_local_engine_disk_ready
     ...    ${LOCAL_ENGINE_NODE}
     ...    ${LOCAL_ENGINE_DISK_NAME}
@@ -360,6 +351,11 @@ Verify local engine thin pool is absent
     wait_for_local_engine_thin_pool_absent
     ...    ${LOCAL_ENGINE_NODE}
     ...    ${LOCAL_ENGINE_VOLUME_DISK_NAME}
+
+Verify local engine thin pool is present
+    wait_for_local_engine_thin_pool_present
+    ...    ${LOCAL_ENGINE_NODE}
+    ...    ${LOCAL_ENGINE_DISK_NAME}
 
 Delete local engine CSI workload and verify backend cleanup
     Delete deployment 0
