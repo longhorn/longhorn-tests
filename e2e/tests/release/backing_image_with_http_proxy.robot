@@ -1,5 +1,5 @@
 *** Settings ***
-Test Tags    backing-image    proxy    manual
+Test Tags    backing-image    proxy    release
 
 Resource    ../keywords/variables.resource
 Resource    ../keywords/common.resource

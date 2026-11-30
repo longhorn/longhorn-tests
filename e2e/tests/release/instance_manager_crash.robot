@@ -1,7 +1,7 @@
 *** Settings ***
 Documentation    Negative Test Cases
 
-Test Tags    manual    negative    instance-manager
+Test Tags    release    negative    instance-manager
 
 Resource    ../keywords/variables.resource
 Resource    ../keywords/common.resource

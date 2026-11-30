@@ -5,7 +5,7 @@ Documentation    The node the restore volume attached to is down
 ...              - Test the restoration process of a Longhorn volume when the attached node goes down.
 ...              - Includes verification for both encrypted and non-encrypted volumes.
 
-Test Tags    manual    negative    longhorn-9865    backup
+Test Tags    release    negative    longhorn-9865    backup
 
 Resource    ../keywords/variables.resource
 Resource    ../keywords/common.resource
