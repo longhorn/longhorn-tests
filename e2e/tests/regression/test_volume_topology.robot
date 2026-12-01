@@ -288,6 +288,106 @@ Test Volume Topology Regional Allows Cross Zone Replicas Within Region
     ...    ${resolved_region}
     And Wait for volume of deployment 0 replicas to be in region ${resolved_region}
 
+Test Volume Topology Zonal Keeps Allowed Topology Keys In PV
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/13493
+    ...
+    ...    volumeTopology: zonal narrows the PV node affinity to the resolved
+    ...    zone, but keeps the other keys listed in csi-allowed-topology-keys,
+    ...    such as a node role label, like strictTopology does. The hostname
+    ...    is dropped even when listed, because it is narrower than the zone
+    ...    the replicas may use.
+    ...
+    ...    Manual test steps:
+    ...    1. Label nodes with a custom key and topology.kubernetes.io/zone
+    ...    2. Set csi-allowed-topology-keys to the custom key, the zone and the hostname
+    ...    3. Create a StorageClass with volumeTopology: zonal and volumeBindingMode: WaitForFirstConsumer
+    ...    4. Create a workload using the StorageClass
+    ...    5. Verify the PV node affinity has the custom key and the resolved zone, but no hostname
+    ...    6. Verify all replicas are placed on nodes in the resolved zone
+    Given Setting csi-allowed-topology-keys is set to test.longhorn.io/node-role,topology.kubernetes.io/zone,kubernetes.io/hostname
+    And Label node 0 with test.longhorn.io/node-role=storage
+    And Label node 1 with test.longhorn.io/node-role=storage
+    And Label node 2 with test.longhorn.io/node-role=storage
+    And Set k8s node 0 zone lh-zone0
+    And Set k8s node 1 zone lh-zone1
+    And Set k8s node 2 zone lh-zone2
+    And Rollout restart daemonset longhorn-csi-plugin in namespace longhorn-system
+    And Wait for rollout of daemonset longhorn-csi-plugin in namespace longhorn-system to complete
+
+    When Create storageclass longhorn-test with
+    ...    dataEngine=${DATA_ENGINE}
+    ...    replicaSoftAntiAffinity=enabled    # each zone only has 1 node; allow replicas to share a node so the volume doesn't get stuck Degraded
+    ...    volumeBindingMode=WaitForFirstConsumer
+    ...    volumeTopology=zonal
+    And Create persistentvolumeclaim 0 without waiting for bound    sc_name=longhorn-test
+    And Create deployment 0 with persistentvolumeclaim 0
+    And Wait for volume of deployment 0 healthy
+
+    ${resolved_zone} =    Get zone of deployment 0 pod node
+
+    Then Run command and expect output
+    ...    kubectl get pv -ojsonpath='{.items[0].spec.nodeAffinity.required.nodeSelectorTerms[*].matchExpressions[*].key}'
+    ...    test.longhorn.io/node-role
+    And Run command and expect output
+    ...    kubectl get pv -ojsonpath='{.items[0].spec.nodeAffinity.required.nodeSelectorTerms[*].matchExpressions[*].values[*]}'
+    ...    ${resolved_zone}
+    And Run command and not expect output
+    ...    kubectl get pv -ojsonpath='{.items[0].spec.nodeAffinity.required.nodeSelectorTerms[*].matchExpressions[*].key}'
+    ...    kubernetes.io/hostname
+    And Wait for volume of deployment 0 replicas to be in zone ${resolved_zone}
+
+Test Volume Topology Regional Keeps Allowed Topology Keys In PV
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/13493
+    ...
+    ...    volumeTopology: regional narrows the PV node affinity to the
+    ...    resolved region and keeps the other keys listed in
+    ...    csi-allowed-topology-keys, such as a node role label. The zone is
+    ...    dropped even when listed (a cluster using both zonal and regional
+    ...    StorageClasses must list it), because it is narrower than the
+    ...    region the replicas may use.
+    ...
+    ...    Manual test steps:
+    ...    1. Label nodes with a custom key, topology.kubernetes.io/zone and topology.kubernetes.io/region
+    ...    2. Set csi-allowed-topology-keys to the custom key, the zone and the region
+    ...    3. Create a StorageClass with volumeTopology: regional and volumeBindingMode: WaitForFirstConsumer
+    ...    4. Create a workload using the StorageClass
+    ...    5. Verify the PV node affinity has the custom key and the resolved region, but no zone
+    ...    6. Verify all replicas are placed on nodes in the resolved region
+    Given Setting csi-allowed-topology-keys is set to test.longhorn.io/node-role,topology.kubernetes.io/zone,topology.kubernetes.io/region
+    And Label node 0 with test.longhorn.io/node-role=storage
+    And Label node 1 with test.longhorn.io/node-role=storage
+    And Label node 2 with test.longhorn.io/node-role=storage
+    And Set k8s node 0 zone lh-zone0
+    And Set k8s node 1 zone lh-zone1
+    And Set k8s node 2 zone lh-zone2
+    And Set k8s node 0 region lh-region0
+    And Set k8s node 1 region lh-region1
+    And Set k8s node 2 region lh-region2
+    And Rollout restart daemonset longhorn-csi-plugin in namespace longhorn-system
+    And Wait for rollout of daemonset longhorn-csi-plugin in namespace longhorn-system to complete
+
+    When Create storageclass longhorn-test with
+    ...    dataEngine=${DATA_ENGINE}
+    ...    replicaSoftAntiAffinity=enabled    # each region only has 1 node; allow replicas to share a node so the volume doesn't get stuck Degraded
+    ...    volumeBindingMode=WaitForFirstConsumer
+    ...    volumeTopology=regional
+    And Create persistentvolumeclaim 0 without waiting for bound    sc_name=longhorn-test
+    And Create deployment 0 with persistentvolumeclaim 0
+    And Wait for volume of deployment 0 healthy
+
+    ${resolved_region} =    Get region of deployment 0 pod node
+
+    Then Run command and expect output
+    ...    kubectl get pv -ojsonpath='{.items[0].spec.nodeAffinity.required.nodeSelectorTerms[*].matchExpressions[*].key}'
+    ...    test.longhorn.io/node-role
+    And Run command and expect output
+    ...    kubectl get pv -ojsonpath='{.items[0].spec.nodeAffinity.required.nodeSelectorTerms[*].matchExpressions[*].values[*]}'
+    ...    ${resolved_region}
+    And Run command and not expect output
+    ...    kubectl get pv -ojsonpath='{.items[0].spec.nodeAffinity.required.nodeSelectorTerms[*].matchExpressions[*].key}'
+    ...    topology.kubernetes.io/zone
+    And Wait for volume of deployment 0 replicas to be in region ${resolved_region}
+
 Test Volume Topology Zonal On Cluster Without Zone Labels Is Unconstrained
     [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/13493
     ...
