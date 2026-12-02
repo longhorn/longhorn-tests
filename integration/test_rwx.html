@@ -195,7 +195,8 @@ volume.</li>
 <summary>
 <span>Expand source code</span>
 </summary>
-<pre><code class="python">@pytest.mark.v2_volume_test  # NOQA
+<pre><code class="python">@pytest.mark.coretest   # NOQA
+@pytest.mark.v2_volume_test  # NOQA
 def test_rwx_delete_share_manager_pod(client, core_api, statefulset, storage_class):  # NOQA
     &#34;&#34;&#34;
     Test moving of Share manager pod from one node to another.
@@ -282,7 +283,8 @@ and the volume should remain attached.</li>
 <summary>
 <span>Expand source code</span>
 </summary>
-<pre><code class="python">@pytest.mark.v2_volume_test  # NOQA
+<pre><code class="python">@pytest.mark.coretest   # NOQA
+@pytest.mark.v2_volume_test  # NOQA
 def test_rwx_deployment_with_multi_pods(client, core_api, pvc, make_deployment_with_pvc, storage_class):  # NOQA
     &#34;&#34;&#34;
     Test deployment of 2 pods with same PVC.
@@ -363,7 +365,8 @@ volume.</li>
 <summary>
 <span>Expand source code</span>
 </summary>
-<pre><code class="python">@pytest.mark.v2_volume_test  # NOQA
+<pre><code class="python">@pytest.mark.coretest   # NOQA
+@pytest.mark.v2_volume_test  # NOQA
 def test_rwx_multi_statefulset_with_same_pvc(client, core_api, pvc, statefulset, pod, storage_class):  # NOQA
     &#34;&#34;&#34;
     Test writing of data into a volume from multiple pods using same PVC
@@ -567,7 +570,8 @@ test steps."</p>
 <summary>
 <span>Expand source code</span>
 </summary>
-<pre><code class="python">@pytest.mark.v2_volume_test  # NOQA
+<pre><code class="python">@pytest.mark.coretest   # NOQA
+@pytest.mark.v2_volume_test  # NOQA
 def test_rwx_parallel_writing(client, core_api, statefulset, pod, storage_class):  # NOQA
     &#34;&#34;&#34;
     Test parallel writing of data
