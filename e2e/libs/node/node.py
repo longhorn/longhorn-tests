@@ -22,6 +22,8 @@ class Node:
 
     DEFAULT_DISK_PATH = "/var/lib/longhorn/"
     DEFAULT_VOLUME_PATH = "/dev/longhorn/"
+    # Kubernetes Node label that selects the Longhorn setting node group.
+    SETTING_GROUP_LABEL_KEY = "node.longhorn.io/setting-group"
 
     all_nodes = None
     control_plane_nodes = None
@@ -472,8 +474,30 @@ class Node:
         for node_name in nodes:
             logging(f"Cleaning up node {node_name} labels")
             # we can't blindly clean up all labels since there are some k8s default labels
-            exec_cmd = ["kubectl", "label", "node", node_name, "node.longhorn.io/disable-v2-data-engine-"]
+            exec_cmd = ["kubectl", "label", "node", node_name,
+                        "node.longhorn.io/disable-v2-data-engine-",
+                        f"{self.SETTING_GROUP_LABEL_KEY}-"]
             res = subprocess_exec_cmd(exec_cmd)
+
+    def set_node_label(self, node_name, key, value):
+        logging(f"Setting node {node_name} label {key}={value}")
+        core_api = client.CoreV1Api()
+        core_api.patch_node(node_name, {"metadata": {"labels": {key: value}}})
+
+    def remove_node_label(self, node_name, key):
+        logging(f"Removing node {node_name} label {key}")
+        core_api = client.CoreV1Api()
+        # A null value in a merge patch deletes the label.
+        core_api.patch_node(node_name, {"metadata": {"labels": {key: None}}})
+
+    def set_node_setting_group(self, node_name, group):
+        self.set_node_label(node_name, self.SETTING_GROUP_LABEL_KEY, group)
+
+    def remove_node_setting_group(self, node_name):
+        self.remove_node_label(node_name, self.SETTING_GROUP_LABEL_KEY)
+
+    def get_node_setting_group(self, node_name):
+        return self.get_node_label_value(node_name, self.SETTING_GROUP_LABEL_KEY)
 
     def cleanup_node_taints(self):
         nodes = self.list_node_names_by_role("worker")
