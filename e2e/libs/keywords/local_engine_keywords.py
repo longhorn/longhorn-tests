@@ -60,27 +60,6 @@ class local_engine_keywords:
     def get_local_engine_disk_stable_alias(self, node_name, disk_path):
         return self.local_engine.get_stable_device_alias(node_name, disk_path)
 
-    def local_engine_host_lvm_available(self, node_name):
-        return self.local_engine.host_lvm_available(node_name)
-
-    def create_local_engine_host_volume_group(
-            self, node_name, vg_name, device_path):
-        self.local_engine.create_host_volume_group(
-            node_name, vg_name, device_path)
-
-    def remove_local_engine_host_volume_group(
-            self, node_name, vg_name, device_path):
-        self.local_engine.remove_host_volume_group(
-            node_name, vg_name, device_path)
-
-    def wait_for_local_engine_adopted_volume_group_initialized(
-            self, node_name, disk_name, vg_name):
-        self.local_engine.wait_for_adopted_vg_initialized(
-            node_name, disk_name, vg_name)
-
-    def verify_local_engine_disk_stays_ready(self, node_name, disk_name):
-        self.local_engine.verify_lvm_disk_stays_ready(node_name, disk_name)
-
     def verify_local_engine_disk_device_clean(self, node_name, disk_path):
         self.local_engine.verify_lvm_device_clean(node_name, disk_path)
 

@@ -546,33 +546,6 @@ class LocalEngine:
             f"{disk_status}"
         )
 
-    def verify_lvm_disk_stays_ready(self, node_name, disk_name, duration=90):
-        """Fail when the disk leaves Ready or Schedulable within the window.
-        The disk monitor refreshes the status about every 30 seconds, so a
-        refresh that starts failing — such as a /dev/<vg> disk path turning
-        into a directory once the first LV is active — flips the conditions
-        well inside it."""
-        deadline = time.time() + duration
-        while time.time() < deadline:
-            disk_status = self._disk_status(node_name, disk_name)
-            conditions = {
-                condition["type"]: condition
-                for condition in disk_status.get("conditions", [])
-            }
-            ready = conditions.get("Ready", {}).get("status") == "True"
-            schedulable = (
-                conditions.get("Schedulable", {}).get("status") == "True"
-            )
-            assert ready and schedulable, (
-                f"LVM disk {disk_name} on {node_name} left the ready state: "
-                f"{disk_status}"
-            )
-            time.sleep(5)
-        logging(
-            f"LVM disk {disk_name} on {node_name} stayed ready for "
-            f"{duration} seconds"
-        )
-
     def wait_for_local_volume_ready(self, volume_name, node_name, disk_name):
         expected_disk_uuid = self.wait_for_lvm_disk_ready(
             node_name,
@@ -1111,88 +1084,6 @@ class LocalEngine:
         )
         return ""
 
-    def host_lvm_available(self, node_name):
-        """Whether the node host has the LVM tools an administrator would use
-        to create a volume group for Longhorn to adopt."""
-        output = NodeExec(node_name).issue_cmd(
-            "command -v vgcreate 2>/dev/null || true"
-        )
-        available = any(
-            line.strip().endswith("vgcreate")
-            for line in output.splitlines()
-        )
-        logging(f"Host LVM tools available on {node_name}: {available}")
-        return available
-
-    def create_host_volume_group(self, node_name, vg_name, device_path):
-        """Create an empty volume group on the node host, as an administrator
-        would before registering it as a Longhorn disk by name."""
-        NodeExec(node_name).issue_cmd(
-            f"pvcreate -y {device_path} && vgcreate -y {vg_name} {device_path}"
-        )
-        output = NodeExec(node_name).issue_cmd(
-            f"vgs --noheadings -o vg_name {vg_name} 2>&1 || true"
-        )
-        assert vg_name in output, (
-            f"failed to create volume group {vg_name} on {device_path} of "
-            f"{node_name}: {output!r}"
-        )
-        logging(
-            f"Created volume group {vg_name} on {device_path} of {node_name}"
-        )
-
-    def remove_host_volume_group(self, node_name, vg_name, device_path):
-        """Best-effort removal of a host-created volume group and its
-        physical volume, so a failed test leaves the device reusable."""
-        NodeExec(node_name).issue_cmd(
-            f"vgremove -ff -y {vg_name} 2>/dev/null; "
-            f"pvremove -ff -y {device_path} 2>/dev/null; "
-            f"wipefs -a {device_path} 2>/dev/null; true"
-        )
-        logging(
-            f"Removed host volume group {vg_name} and wiped {device_path} "
-            f"on {node_name}"
-        )
-
-    def wait_for_adopted_vg_initialized(self, node_name, disk_name, vg_name):
-        """Wait until the volume group registered by name is adopted: it
-        carries the Longhorn tag, keeps the administrator's name, and its
-        UUID became the disk UUID."""
-        command = (
-            "vgs --devicesfile longhorn.devices --noheadings "
-            f"--separator ';' -o vg_uuid,vg_tags {vg_name} 2>/dev/null"
-        )
-        last_output = ""
-        for i in range(self.retry_count):
-            disk_uuid = self._disk_uuid(node_name, disk_name)
-            pod_name = self._get_local_instance_manager_pod(node_name)
-            if pod_name and disk_uuid:
-                last_output = pod_exec(pod_name, LONGHORN_NAMESPACE, command)
-                for line in last_output.splitlines():
-                    if ";" not in line:
-                        continue
-                    vg_uuid, vg_tags = (
-                        field.strip() for field in line.split(";", 1)
-                    )
-                    if (
-                        vg_uuid == disk_uuid
-                        and self.VG_TAG in vg_tags.split(",")
-                    ):
-                        logging(
-                            f"Volume group {vg_name} on {node_name} was "
-                            f"adopted as disk {disk_name} ({disk_uuid})"
-                        )
-                        return
-            logging(
-                f"Waiting for volume group {vg_name} on {node_name} to be "
-                f"adopted as disk {disk_name} ... ({i})"
-            )
-            time.sleep(self.retry_interval)
-        raise AssertionError(
-            f"Volume group {vg_name} on {node_name} was not adopted as disk "
-            f"{disk_name}: {last_output!r}"
-        )
-
     def verify_lvm_device_clean(self, node_name, disk_path):
         """Fail when a device of a removed disk still carries an LVM
         signature or is still a physical volume the local instance manager
@@ -1269,8 +1160,7 @@ class LocalEngine:
 
     @staticmethod
     def _disk_devices(disk_path):
-        """The block devices of a disk path: `dev[;dev...]`. A volume group
-        name has no devices."""
+        """The block devices of a disk path: `dev[;dev...]`."""
         return [
             device.strip() for device in disk_path.split(";")
             if device.strip()

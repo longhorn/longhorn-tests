@@ -119,58 +119,6 @@ Add and verify local engine test disk
     ...    ${LOCAL_ENGINE_DISK_NAME}
     ...    ${LOCAL_ENGINE_DISK_PATH}
 
-Use pre-created volume group ${vg_name} for local engine test disk
-    [Documentation]    Create an empty volume group on the host from the test
-    ...    device, as an administrator would, and register the disk by the
-    ...    volume group's /dev/<vg> path for the rest of the test. Skips when
-    ...    the host has no LVM tools.
-    ${available}=    local_engine_host_lvm_available    ${LOCAL_ENGINE_NODE}
-    Skip If    not ${available}
-    ...    Host ${LOCAL_ENGINE_NODE} has no LVM tools to pre-create a volume group
-    create_local_engine_host_volume_group
-    ...    ${LOCAL_ENGINE_NODE}
-    ...    ${vg_name}
-    ...    ${LOCAL_ENGINE_DISK_PATH}
-    Set Test Variable    ${LOCAL_ENGINE_HOST_VG_NAME}    ${vg_name}
-    Set Test Variable    ${LOCAL_ENGINE_HOST_VG_DEVICE}    ${LOCAL_ENGINE_DISK_PATH}
-    Set Test Variable    ${LOCAL_ENGINE_DISK_PATH}    /dev/${vg_name}
-
-Add and verify adopted local engine test disk
-    [Documentation]    Register the disk by the volume group path and verify
-    ...    Longhorn adopted the group: it is tagged, keeps the
-    ...    administrator's name, and its UUID became the disk UUID.
-    add_disk
-    ...    ${LOCAL_ENGINE_DISK_NAME}
-    ...    ${LOCAL_ENGINE_NODE}
-    ...    lvm
-    ...    ${LOCAL_ENGINE_DISK_PATH}
-    wait_for_local_engine_disk_ready
-    ...    ${LOCAL_ENGINE_NODE}
-    ...    ${LOCAL_ENGINE_DISK_NAME}
-    ...    ${LOCAL_ENGINE_DISK_PATH}
-    wait_for_local_engine_adopted_volume_group_initialized
-    ...    ${LOCAL_ENGINE_NODE}
-    ...    ${LOCAL_ENGINE_DISK_NAME}
-    ...    ${LOCAL_ENGINE_HOST_VG_NAME}
-
-Verify local engine test disk stays ready
-    verify_local_engine_disk_stays_ready
-    ...    ${LOCAL_ENGINE_NODE}
-    ...    ${LOCAL_ENGINE_DISK_NAME}
-
-Clean up local engine test and remove host volume group
-    [Documentation]    Teardown for the adoption test: a failure must not
-    ...    leave the host-created volume group on the device for later tests.
-    Run Keyword And Ignore Error    Clean up local engine test
-    ${vg_name}=    Get Variable Value    \${LOCAL_ENGINE_HOST_VG_NAME}    ${NONE}
-    ${device}=    Get Variable Value    \${LOCAL_ENGINE_HOST_VG_DEVICE}    ${NONE}
-    IF    $vg_name and $device
-        Run Keyword And Ignore Error    remove_local_engine_host_volume_group
-        ...    ${LOCAL_ENGINE_NODE}
-        ...    ${vg_name}
-        ...    ${device}
-    END
-
 Use stable device alias for local engine test disk
     [Documentation]    Register the test disk by a udev alias of its device
     ...    (/dev/disk/by-id, else /dev/disk/by-path) instead of the kernel
