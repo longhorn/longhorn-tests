@@ -119,7 +119,11 @@ Test Local Engine Multi-Device Volume Group
     ...    4. Deleting the disk removes the volume group and leaves both devices without LVM signatures.
     Given Require second local engine test disk
     And Add and verify multi-device local engine test disk
-    And Create local engine CSI workload
+    # A path listing only one device of the group must not register: it
+    # would resolve to this disk's volume group.
+    Then Verify registering part of multi-device local engine disk is rejected    ${LOCAL_ENGINE_SECOND_DISK_PATH}
+
+    When Create local engine CSI workload
     Then Verify local engine CSI workload backend
 
     When Write 64 MB data to file multi-device-data in deployment 0
@@ -280,6 +284,65 @@ Test Local Engine Node Reboot With Attached Thin Volume
     And Check deployment 0 data in file reboot-data is intact
 
     When Delete local engine CSI workload and verify backend cleanup
+    And Delete and verify local engine test disk
+
+Test Local Engine Node Reboot With Detached Thin Volume
+    [Tags]    reboot    provisioning-mode    thin
+    [Timeout]    30 minutes
+    [Documentation]    Verify a node reboot brings back exactly the volumes that
+    ...    were attached. Autoactivation is disabled for the whole volume group,
+    ...    so the host must not activate anything at boot; the instance manager
+    ...    reactivates the attached replicas, and the disk refresh activates the
+    ...    thin pool to read its usage.
+    ...    1. Two thin volumes hold data on one disk; one stays attached over the
+    ...       reboot, the other is detached before it, so the volume group holds
+    ...       an active and an inactive thin LV when the node goes down.
+    ...    2. After the reboot the attached volume is healthy with intact data,
+    ...       the detached volume's LV is still there but inactive, and the
+    ...       disk's reported capacity accounts for the data the volumes hold
+    ...       instead of advertising a full pool.
+    ...    3. An inactive pool (as a reboot leaves it) is repaired by the next
+    ...       disk refresh, which activates the pool to read its usage while the
+    ...       detached replicas stay down.
+    ...    4. Both volumes reattach cleanly with intact data.
+    Given Add and verify local engine test disk    thin
+    And Create local engine CSI workload with provisioning mode    thin
+    And Create second local engine CSI workload on test storageclass
+    Then Verify local engine CSI workload backend
+    And Verify second local engine CSI workload backend
+
+    When Write 64 MB data to file attached-data in deployment 0
+    And Write 64 MB data to file detached-data in deployment 1
+    And Scale down deployment 1 to detach volume
+    Then Verify local engine replica logical volume ${LOCAL_ENGINE_SECOND_REPLICA_NAME} is inactive
+    And Verify local engine replica logical volume ${LOCAL_ENGINE_REPLICA_NAME} is active
+
+    When Reboot volume node of deployment 0
+    And Check local instance managers follow LVM disks on all worker nodes
+    Then Wait for volume of persistentvolumeclaim 0 healthy
+    And Verify local engine CSI workload backend
+    And Wait for deployment 0 pods stable
+    And Check deployment 0 data in file attached-data is intact
+    And Verify local engine replica logical volume ${LOCAL_ENGINE_SECOND_REPLICA_NAME} is inactive
+    And Verify local engine disk accounts at least 64 MB used
+
+    # With every thin LV down, deactivate the pool as a reboot leaves it:
+    # the next disk refresh must activate it again to read its usage.
+    When Scale down deployment 0 to detach volume
+    And Verify local engine replica logical volume ${LOCAL_ENGINE_REPLICA_NAME} is inactive
+    And Deactivate local engine test disk thin pool
+    Then Verify local engine thin pool is active
+    And Verify local engine disk accounts at least 64 MB used
+
+    When Scale up deployment 0 to attach volume
+    And Scale up deployment 1 to attach volume
+    And Wait for volume of persistentvolumeclaim 0 healthy
+    And Wait for volume of persistentvolumeclaim 1 healthy
+    Then Check deployment 0 data in file attached-data is intact
+    And Check deployment 1 data in file detached-data is intact
+
+    When Delete second local engine CSI workload and verify backend cleanup
+    And Delete local engine CSI workload and verify backend cleanup
     And Delete and verify local engine test disk
 
 Test Local Engine Instance Manager Follows LVM Disk
