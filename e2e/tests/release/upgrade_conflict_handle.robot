@@ -1,7 +1,7 @@
 *** Settings ***
 Documentation    Manual Test Cases
 
-Test Tags    negative    recurring-job    manual
+Test Tags    negative    recurring-job    release
 
 Resource    ../keywords/variables.resource
 Resource    ../keywords/common.resource

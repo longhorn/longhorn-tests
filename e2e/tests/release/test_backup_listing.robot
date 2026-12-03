@@ -7,7 +7,7 @@ Documentation    Test backup listing
 ...              - 248 regular snapshots and one volume-head and one hidden system snapshot, 
 ...              - which resulted in a failed to create backup error.
 
-Test Tags    manual    negative    backup
+Test Tags    release    negative    backup
 
 Resource    ../keywords/variables.resource
 Resource    ../keywords/common.resource
@@ -129,7 +129,7 @@ Pod ${pod_id} data should same as volume ${source_volume_id} backup ${backup_id}
 
 *** Test Cases ***
 Backup Listing With More Than 1000 Backups
-    [Tags]  manual  longhorn-8355    snapshot-purge
+    [Tags]  release  longhorn-8355    snapshot-purge
     [Documentation]    Test backup listing
     Given Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
     And Create persistentvolumeclaim 0    volume_type=RWO    sc_name=longhorn-test
@@ -143,7 +143,7 @@ Backup Listing With More Than 1000 Backups
     And Volume 1 data should same as deployment 0 volume
 
 Backup Listing Of Volume Bigger Than 200 Gi
-    [Tags]  manual  longhorn-8355  large-size
+    [Tags]  release  longhorn-8355  large-size
     [Documentation]    Test backup bigger than 200 Gi
     Given Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
     And Create persistentvolumeclaim 0    volume_type=RWO    sc_name=longhorn-test
