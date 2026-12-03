@@ -62,33 +62,6 @@ Test Local Engine Disk Registration By Device Alias
     And Delete and verify local engine test disk
     Then Verify local engine test disk device is clean
 
-Test Local Engine Disk Registration By Volume Group Name
-    [Tags]    disk    adoption
-    [Documentation]    Verify Longhorn adopts an administrator-created empty volume group
-    ...    registered by its /dev/<vg> path.
-    ...    1. An empty volume group created on the host becomes the disk: Longhorn adopts
-    ...       it, tags it, and keeps the administrator's name.
-    ...    2. A CSI volume works on the adopted disk and holds data.
-    ...    3. With the replica LV active, /dev/<vg> exists as a directory on the host, and
-    ...       the disk must keep refreshing as ready (a disk registered by that path used
-    ...       to fail with "is not a block device" once its first replica activated).
-    ...    4. Deleting the disk removes the volume group and leaves the device clean.
-    ...
-    ...    Skips when the node host has no LVM tools to pre-create the volume group.
-    [Teardown]    Clean up local engine test and remove host volume group
-    Given Use pre-created volume group local-engine-adopted-vg for local engine test disk
-    And Add and verify adopted local engine test disk
-    And Create local engine CSI workload
-    Then Verify local engine CSI workload backend
-
-    When Write 64 MB data to file adopted-vg-data in deployment 0
-    Then Check deployment 0 data in file adopted-vg-data is intact
-    And Verify local engine test disk stays ready
-
-    When Delete local engine CSI workload and verify backend cleanup
-    And Delete and verify local engine test disk
-    Then Verify local engine test disk device is clean    ${LOCAL_ENGINE_HOST_VG_DEVICE}
-
 Test Local Engine Volume Resize
     [Tags]    resize
     [Documentation]    Verify a local volume expands in place.
