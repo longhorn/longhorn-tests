@@ -274,6 +274,79 @@ Create local engine CSI workload with provisioning mode
     Wait for persistentvolumeclaim 0 status to be Bound
     Wait for volume of persistentvolumeclaim 0 healthy
 
+Create second local engine CSI workload on test storageclass
+    [Documentation]    A second workload (deployment 1, claim 1) on the
+    ...    storageclass the first local engine CSI workload created, pinned
+    ...    to the same node.
+    Create persistentvolumeclaim 1 without waiting for bound
+    ...    sc_name=longhorn-local-e2e
+    ...    storage_size=2Gi
+    ${node_selector}=    Set Variable    {"kubernetes.io/hostname":"${LOCAL_ENGINE_NODE}"}
+    Create deployment 1 with persistentvolumeclaim 1    node_selector=${node_selector}
+    Wait for persistentvolumeclaim 1 status to be Bound
+    Wait for volume of persistentvolumeclaim 1 healthy
+
+Verify second local engine CSI workload backend
+    ${claim_name}=    generate_name_with_suffix    claim    1
+    ${volume_name}=    get_volume_name_from_persistentvolumeclaim    ${claim_name}
+    ${replica_name}=    wait_for_local_engine_volume_ready
+    ...    ${volume_name}
+    ...    ${LOCAL_ENGINE_NODE}
+    ...    ${LOCAL_ENGINE_DISK_NAME}
+    Set Test Variable    ${LOCAL_ENGINE_SECOND_VOLUME_NAME}    ${volume_name}
+    Set Test Variable    ${LOCAL_ENGINE_SECOND_REPLICA_NAME}    ${replica_name}
+
+Delete second local engine CSI workload and verify backend cleanup
+    Delete deployment 1
+    Delete persistentvolumeclaim 1
+    wait_for_volume_deleted    ${LOCAL_ENGINE_SECOND_VOLUME_NAME}
+    wait_for_local_engine_logical_volume_deleted
+    ...    ${LOCAL_ENGINE_NODE}
+    ...    ${LOCAL_ENGINE_DISK_NAME}
+    ...    ${LOCAL_ENGINE_SECOND_REPLICA_NAME}
+
+Verify local engine replica logical volume ${replica_name} is active
+    wait_for_local_engine_logical_volume_active_state
+    ...    ${LOCAL_ENGINE_NODE}
+    ...    ${LOCAL_ENGINE_DISK_NAME}
+    ...    ${replica_name}
+    ...    ${True}
+
+Verify local engine replica logical volume ${replica_name} is inactive
+    wait_for_local_engine_logical_volume_active_state
+    ...    ${LOCAL_ENGINE_NODE}
+    ...    ${LOCAL_ENGINE_DISK_NAME}
+    ...    ${replica_name}
+    ...    ${False}
+
+Verify local engine disk accounts at least ${data_mb} MB used
+    ${used_bytes}=    Evaluate    ${data_mb} * 1024 * 1024
+    wait_for_local_engine_disk_used_storage
+    ...    ${LOCAL_ENGINE_NODE}
+    ...    ${LOCAL_ENGINE_DISK_NAME}
+    ...    ${used_bytes}
+
+# The name must not normalize to the library function's
+# (deactivate_local_engine_thin_pool), or the call resolves to this
+# keyword itself.
+Deactivate local engine test disk thin pool
+    deactivate_local_engine_thin_pool
+    ...    ${LOCAL_ENGINE_NODE}
+    ...    ${LOCAL_ENGINE_DISK_NAME}
+
+Verify local engine thin pool is active
+    wait_for_local_engine_thin_pool_active_state
+    ...    ${LOCAL_ENGINE_NODE}
+    ...    ${LOCAL_ENGINE_DISK_NAME}
+    ...    ${True}
+
+Verify registering part of multi-device local engine disk is rejected
+    [Arguments]    ${device_path}
+    verify_local_engine_partial_disk_path_rejected
+    ...    ${LOCAL_ENGINE_NODE}
+    ...    ${LOCAL_ENGINE_SECOND_DISK_NAME}
+    ...    ${device_path}
+
 Create capacity-aware local engine CSI workload
     update_setting    csi-storage-capacity-tracking    true
     Wait Until Keyword Succeeds

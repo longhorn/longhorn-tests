@@ -881,6 +881,166 @@ class LocalEngine:
             f"Thin pool {disk_name}/{self.THIN_POOL_NAME} does not exist"
         )
 
+    def wait_for_logical_volume_active_state(
+            self, node_name, disk_name, replica_name, active):
+        """Wait until the replica LV exists in the wanted activation state.
+        A detached local replica keeps its LV but leaves it inactive, and
+        autoactivation is disabled for the whole volume group, so a node
+        reboot must not activate it either."""
+        expected = "active" if active else ""
+        last_output = ""
+        vg_lookup = self._vg_lookup_command(
+            self._disk_uuid(node_name, disk_name))
+        for i in range(self.retry_count):
+            pod_name = self._get_local_instance_manager_pod(node_name)
+            if pod_name:
+                command = (
+                    vg_lookup +
+                    "lvs --devicesfile longhorn.devices --noheadings "
+                    "--separator ';' -o lv_name,lv_active "
+                    f"\"$vg/{replica_name}\" 2>/dev/null"
+                )
+                last_output = pod_exec(
+                    pod_name, LONGHORN_NAMESPACE, command).strip()
+                if last_output:
+                    fields = [
+                        field.strip() for field in last_output.split(";")
+                    ]
+                    if (
+                        len(fields) == 2
+                        and fields[0] == replica_name
+                        and fields[1] == expected
+                    ):
+                        logging(
+                            f"Logical volume for {disk_name}/{replica_name} "
+                            f"is {'active' if active else 'inactive'}"
+                        )
+                        return
+            logging(
+                f"Waiting for logical volume on {disk_name}/{replica_name} "
+                f"to be {'active' if active else 'inactive'} ... ({i}): "
+                f"{last_output}"
+            )
+            time.sleep(self.retry_interval)
+        raise AssertionError(
+            f"Logical volume on {disk_name}/{replica_name} did not become "
+            f"{'active' if active else 'inactive'}: {last_output}"
+        )
+
+    def wait_for_disk_used_storage(self, node_name, disk_name, used_bytes):
+        """Wait until the disk's reported capacity accounts for at least
+        used_bytes. An inactive thin pool reports no usage, which would
+        surface here as storageAvailable == storageMaximum (100% free)."""
+        used_bytes = int(used_bytes)
+        last_status = {}
+        for i in range(self.retry_count):
+            last_status = self._disk_status(node_name, disk_name)
+            maximum = int(last_status.get("storageMaximum", 0))
+            available = int(last_status.get("storageAvailable", 0))
+            if maximum > 0 and maximum - available >= used_bytes:
+                logging(
+                    f"Disk {disk_name} on {node_name} accounts for "
+                    f"{maximum - available} used bytes"
+                )
+                return
+            logging(
+                f"Waiting for disk {disk_name} on {node_name} to account "
+                f"for at least {used_bytes} used bytes ... ({i}): "
+                f"maximum={maximum}, available={available}"
+            )
+            time.sleep(self.retry_interval)
+        raise AssertionError(
+            f"Disk {disk_name} on {node_name} does not account for "
+            f"{used_bytes} used bytes: {last_status}"
+        )
+
+    # The LVM configuration the local instance manager passes to its own
+    # commands; a test-driven lvchange inside the pod needs the same one,
+    # since the pod has no udev to synchronize with.
+    LVM_TEST_CONFIG = (
+        'devices { external_device_info_source = "none" } '
+        'activation { udev_sync = 0 udev_rules = 0 monitoring = 0 } '
+        'global { locking_dir = "/host/run/lock/lvm" }'
+    )
+
+    def deactivate_thin_pool(self, node_name, disk_name):
+        """Deactivate the disk's thin pool, as a reboot leaves it, so the
+        next disk refresh must activate the pool again to read its usage.
+        Every thin LV of the pool must already be inactive."""
+        vg_lookup = self._vg_lookup_command(
+            self._disk_uuid(node_name, disk_name))
+        pod_name = None
+        for _ in range(self.retry_count):
+            pod_name = self._get_local_instance_manager_pod(node_name)
+            if pod_name:
+                break
+            time.sleep(self.retry_interval)
+        if not pod_name:
+            raise AssertionError(
+                f"No ready local instance manager pod on {node_name} to "
+                "deactivate the thin pool"
+            )
+        command = (
+            vg_lookup +
+            "lvchange --devicesfile longhorn.devices "
+            f"--config '{self.LVM_TEST_CONFIG}' "
+            f"-an \"$vg/{self.THIN_POOL_NAME}\""
+        )
+        pod_exec(pod_name, LONGHORN_NAMESPACE, command)
+        logging(f"Deactivated the thin pool of disk {disk_name}")
+
+    def wait_for_thin_pool_active_state(self, node_name, disk_name, active):
+        """Wait until the disk's thin pool is in the wanted activation
+        state. The disk refresh activates an inactive pool to read its
+        usage, while detached thin replicas stay inactive."""
+        expected = "active" if active else ""
+        last_output = ""
+        vg_lookup = self._vg_lookup_command(
+            self._disk_uuid(node_name, disk_name))
+        for i in range(self.retry_count):
+            pod_name = self._get_local_instance_manager_pod(node_name)
+            if pod_name:
+                command = (
+                    vg_lookup +
+                    "lvs --devicesfile longhorn.devices --noheadings "
+                    "-o lv_active "
+                    f"\"$vg/{self.THIN_POOL_NAME}\" 2>/dev/null"
+                )
+                last_output = pod_exec(
+                    pod_name, LONGHORN_NAMESPACE, command).strip()
+                if last_output.strip() == expected or (
+                        not active and not last_output):
+                    logging(
+                        f"Thin pool of disk {disk_name} is "
+                        f"{'active' if active else 'inactive'}"
+                    )
+                    return
+            logging(
+                f"Waiting for the thin pool of disk {disk_name} to be "
+                f"{'active' if active else 'inactive'} ... ({i}): "
+                f"{last_output!r}"
+            )
+            time.sleep(self.retry_interval)
+        raise AssertionError(
+            f"The thin pool of disk {disk_name} did not become "
+            f"{'active' if active else 'inactive'}: {last_output!r}"
+        )
+
+    def verify_partial_lvm_disk_path_rejected(
+            self, node_name, disk_name, device_path):
+        """A disk path listing only some devices of a registered
+        multi-device disk must be rejected: acting on it would act on that
+        disk's volume group."""
+        self._patch_node_disks_expect_rejection(
+            node_name,
+            {disk_name: {
+                "diskType": "lvm",
+                "path": device_path,
+                "allowScheduling": True,
+            }},
+            f"adding LVM disk {disk_name} with the partial path "
+            f"{device_path}")
+
     def wait_for_instance_managers_to_follow_lvm_disks(self):
         """Wait until every worker node runs a local instance manager pod
         exactly when its spec has an lvm disk."""

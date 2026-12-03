@@ -107,6 +107,29 @@ class local_engine_keywords:
         self.local_engine.verify_provisioning_mode(
             node_name, disk_name, volume_name, replica_name, mode)
 
+    def wait_for_local_engine_logical_volume_active_state(
+            self, node_name, disk_name, replica_name, active):
+        self.local_engine.wait_for_logical_volume_active_state(
+            node_name, disk_name, replica_name, active)
+
+    def wait_for_local_engine_disk_used_storage(
+            self, node_name, disk_name, used_bytes):
+        self.local_engine.wait_for_disk_used_storage(
+            node_name, disk_name, used_bytes)
+
+    def deactivate_local_engine_thin_pool(self, node_name, disk_name):
+        self.local_engine.deactivate_thin_pool(node_name, disk_name)
+
+    def wait_for_local_engine_thin_pool_active_state(
+            self, node_name, disk_name, active):
+        self.local_engine.wait_for_thin_pool_active_state(
+            node_name, disk_name, active)
+
+    def verify_local_engine_partial_disk_path_rejected(
+            self, node_name, disk_name, device_path):
+        self.local_engine.verify_partial_lvm_disk_path_rejected(
+            node_name, disk_name, device_path)
+
     def wait_for_local_engine_thin_pool_absent(self, node_name, disk_name):
         self.local_engine.wait_for_thin_pool_absent(node_name, disk_name)
 
