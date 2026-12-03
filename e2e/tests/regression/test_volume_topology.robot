@@ -293,9 +293,8 @@ Test Volume Topology Zonal Keeps Allowed Topology Keys In PV
     ...
     ...    volumeTopology: zonal narrows the PV node affinity to the resolved
     ...    zone, but keeps the other keys listed in csi-allowed-topology-keys,
-    ...    such as a node role label, like strictTopology does. The hostname
-    ...    is dropped even when listed, because it is narrower than the zone
-    ...    the replicas may use.
+    ...    such as a node role label. The hostname is dropped even when
+    ...    listed, because it is narrower than the zone the replicas may use.
     ...
     ...    Manual test steps:
     ...    1. Label nodes with a custom key and topology.kubernetes.io/zone
