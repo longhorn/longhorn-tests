@@ -1,7 +1,7 @@
 *** Settings ***
 Documentation    Negative Test Cases
 
-Test Tags    manual    negative
+Test Tags    release    negative
 
 Resource    ../keywords/variables.resource
 Resource    ../keywords/common.resource

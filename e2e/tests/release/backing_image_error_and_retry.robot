@@ -1,7 +1,7 @@
 *** Settings ***
 Documentation    Backing Image Test Cases
 
-Test Tags    manual    backing-image
+Test Tags    release    backing-image
 
 Resource    ../keywords/variables.resource
 Resource    ../keywords/common.resource
