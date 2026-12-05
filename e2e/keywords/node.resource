@@ -78,6 +78,13 @@ Label node ${node_id} with ${label}
 Taint node ${node_id} with ${taint}
     ${node_name} =    get_node_by_index    ${node_id}
     taint_node   ${node_name}    ${taint}
+Set node ${node_id} setting group to ${group}
+    ${node_name} =    get_node_by_index    ${node_id}
+    set_node_setting_group    ${node_name}    ${group}
+
+Remove setting group from node ${node_id}
+    ${node_name} =    get_node_by_index    ${node_id}
+    remove_node_setting_group    ${node_name}
 
 Disable node ${node_id} scheduling
     ${node_name} =    get_node_by_index    ${node_id}

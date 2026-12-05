@@ -332,3 +332,59 @@ Get ${engine_type} instance manager pod name on node ${node_id}
 
 Wait for v2 instance manager pods restarted
     wait_all_instance_managers_recreated    data_engine=v2
+
+Wait for ${engine_type} instance manager pod on node ${node_id} to have spdk cpumask ${mask}
+    ${node_name} =    get_node_by_index    ${node_id}
+    wait_for_instance_manager_pod_spdk_cpumask    ${node_name}    ${mask}    ${engine_type}
+
+Wait for ${engine_type} instance manager pods not on node ${node_id} to have spdk cpumask ${mask}
+    ${node_name} =    get_node_by_index    ${node_id}
+    ${worker_nodes} =    get_worker_nodes
+    FOR    ${worker_node}    IN    @{worker_nodes}
+        IF    "${worker_node}" != "${node_name}"
+            wait_for_instance_manager_pod_spdk_cpumask    ${worker_node}    ${mask}    ${engine_type}
+        END
+    END
+
+Wait for ${engine_type} instance manager pod on node ${node_id} to have cpu request ${cpu} and memory request ${memory}
+    ${node_name} =    get_node_by_index    ${node_id}
+    wait_for_instance_manager_pod_resource_requests    ${node_name}    ${cpu}    ${memory}    ${engine_type}
+
+Wait for ${engine_type} instance manager pods not on node ${node_id} to have cpu request ${cpu} and memory request ${memory}
+    ${node_name} =    get_node_by_index    ${node_id}
+    ${worker_nodes} =    get_worker_nodes
+    FOR    ${worker_node}    IN    @{worker_nodes}
+        IF    "${worker_node}" != "${node_name}"
+            wait_for_instance_manager_pod_resource_requests    ${worker_node}    ${cpu}    ${memory}    ${engine_type}
+        END
+    END
+
+Wait for ${engine_type} instance manager pod on node ${node_id} to have env ${env_name} containing ${text}
+    ${node_name} =    get_node_by_index    ${node_id}
+    wait_for_instance_manager_pod_env_contains    ${node_name}    ${env_name}    ${text}    ${engine_type}
+
+Wait for ${engine_type} instance manager pods not on node ${node_id} to have env ${env_name} containing ${text}
+    ${node_name} =    get_node_by_index    ${node_id}
+    ${worker_nodes} =    get_worker_nodes
+    FOR    ${worker_node}    IN    @{worker_nodes}
+        IF    "${worker_node}" != "${node_name}"
+            wait_for_instance_manager_pod_env_contains    ${worker_node}    ${env_name}    ${text}    ${engine_type}
+        END
+    END
+
+Wait for ${engine_type} instance manager pod on node ${node_id} to have env ${env_name} without ${text}
+    ${node_name} =    get_node_by_index    ${node_id}
+    wait_for_instance_manager_pod_env_not_contains    ${node_name}    ${env_name}    ${text}    ${engine_type}
+
+Wait for ${engine_type} instance manager pods not on node ${node_id} to have env ${env_name} without ${text}
+    ${node_name} =    get_node_by_index    ${node_id}
+    ${worker_nodes} =    get_worker_nodes
+    FOR    ${worker_node}    IN    @{worker_nodes}
+        IF    "${worker_node}" != "${node_name}"
+            wait_for_instance_manager_pod_env_not_contains    ${worker_node}    ${env_name}    ${text}    ${engine_type}
+        END
+    END
+
+Wait for ${engine_type} instance manager pod on node ${node_id} to have no env ${env_name}
+    ${node_name} =    get_node_by_index    ${node_id}
+    wait_for_instance_manager_pod_env_absent    ${node_name}    ${env_name}    ${engine_type}
