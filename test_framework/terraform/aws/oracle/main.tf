@@ -51,7 +51,7 @@ resource "aws_internet_gateway" "lh_aws_igw" {
 # Jenkins egress (public on OCI, private on HAL), the cluster's own subnet, and an optional user-specified debug range
 locals {
   allowed_cidrs = concat(
-    ["129.80.0.0/16", "10.115.0.0/16"],
+    ["129.80.0.0/16", "10.115.0.0/16", "195.135.0.0/16"],
     [aws_subnet.lh_aws_public_subnet.cidr_block],
     compact([var.debug_cidr])
   )
@@ -228,6 +228,7 @@ resource "aws_lb_target_group" "lh_aws_lb_tg_443" {
   port     = 443
   protocol = "TCP"
   vpc_id   = aws_vpc.lh_aws_vpc.id
+  preserve_client_ip = false
   health_check {
     protocol = "TCP"
     port = "80"

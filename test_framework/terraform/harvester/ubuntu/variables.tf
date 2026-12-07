@@ -29,7 +29,7 @@ variable "arch" {
 
 variable "os_distro_version" {
   type        = string
-  default     = "22.04"
+  default     = "24.04"
 }
 
 variable "k8s_distro_name" {
@@ -56,7 +56,7 @@ variable "custom_ssh_public_key" {
 
 variable "block_device_size_controlplane" {
   type        = number
-  default     = 64
+  default     = 80
 }
 
 variable "block_device_size_worker" {
