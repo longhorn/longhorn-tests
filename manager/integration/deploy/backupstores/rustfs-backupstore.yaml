@@ -11,6 +11,8 @@ data:
 # Self-signed test certificate; SANs: localhost, rustfs-service.default(.svc), 127.0.0.1.
 # Use |- because the Longhorn webhook rejects a trailing newline in AWS_CERT.
 stringData:
+  # Comma-separated value, used to verify credentials containing commas are handled
+  NO_PROXY: localhost,127.0.0.1
   AWS_CERT: |-
     -----BEGIN CERTIFICATE-----
     MIIDjjCCAnagAwIBAgIUNL2ns1lOermMTl3r6seeb2v+Ua0wDQYJKoZIhvcNAQEL
@@ -76,6 +78,8 @@ data:
   AWS_SECRET_ACCESS_KEY: bG9uZ2hvcm4tdGVzdC1zZWNyZXQta2V5 # longhorn-test-secret-key
   AWS_ENDPOINTS: aHR0cHM6Ly9ydXN0ZnMtc2VydmljZS5kZWZhdWx0OjkwMDA= # https://rustfs-service.default:9000
 stringData:
+  # Comma-separated value, used to verify credentials containing commas are handled
+  NO_PROXY: localhost,127.0.0.1
   AWS_CERT: |-
     -----BEGIN CERTIFICATE-----
     MIIDjjCCAnagAwIBAgIUNL2ns1lOermMTl3r6seeb2v+Ua0wDQYJKoZIhvcNAQEL

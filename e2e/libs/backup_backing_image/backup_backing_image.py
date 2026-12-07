@@ -43,6 +43,12 @@ spec:
             logging(f"Failed to get backup backing image by backing image {backing_image_name}: {e}")
             return None
 
+    def get_url_by_backing_image_name(self, backing_image_name):
+        backup_bi = self.get_by_backing_image_name(backing_image_name)
+        assert backup_bi and backup_bi['status'].get('url'), \
+            f"Failed to get backup backing image url for backing image {backing_image_name}"
+        return backup_bi['status']['url']
+
     def wait_for_backup_backing_image_ready(self, backup_backing_image_name):
         for i in range(self.retry_count):
             logging(f"Waiting for backup backing image {backup_backing_image_name} ready ... ({i})")
