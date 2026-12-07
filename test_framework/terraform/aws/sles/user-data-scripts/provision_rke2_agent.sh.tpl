@@ -24,6 +24,7 @@ modprobe uio
 modprobe uio_pci_generic
 modprobe vfio_pci
 modprobe nvme-tcp
+modprobe ublk_drv || echo "ublk_drv is not available on $(uname -r), skipping"
 modprobe dm_crypt
 touch /etc/modules-load.d/modules.conf
 cat > /etc/modules-load.d/modules.conf <<EOF
@@ -32,6 +33,7 @@ uio_pci_generic
 vfio_pci
 nvme-tcp
 dm_crypt
+ublk_drv
 EOF
 
 echo 1024 > /sys/kernel/mm/hugepages/hugepages-2048kB/nr_hugepages
@@ -121,6 +123,19 @@ EOF
 profile: "cis"
 kube-apiserver-arg:
   - 'service-account-extend-token-expiration=false'
+EOF
+fi
+
+if [[ -n "${registry_ip}" ]]; then
+  mkdir -p /etc/rancher/rke2
+  cat << EOF > /etc/rancher/rke2/registry-ca.crt
+${registry_ca}
+EOF
+  cat << EOF > /etc/rancher/rke2/registries.yaml
+configs:
+  "${registry_ip}":
+    tls:
+      ca_file: /etc/rancher/rke2/registry-ca.crt
 EOF
 fi
 

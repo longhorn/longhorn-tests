@@ -17,12 +17,14 @@ def REGISTRY_URL = ""
 
 def RUN_V2_TEST = params.RUN_V2_TEST ? params.RUN_V2_TEST : false
 def TEST_TYPE = params.TEST_TYPE ? params.TEST_TYPE : "pytest"
-def BLOCK_DEVICE_SIZE = params.TEST_TYPE == "robot" ? 80 : 40
 
 // parameter for hdd test
 def USE_HDD = params.USE_HDD ? params.USE_HDD : false
 
 def NETWORK_STACK = params.NETWORK_STACK ? params.NETWORK_STACK : "ipv4"
+
+// extra CIDR range (a single IPv4 or IPv6 CIDR) allowed to access the test resources for debugging
+def DEBUG_CIDR = params.DEBUG_CIDR ? params.DEBUG_CIDR : ""
 
 node {
 
@@ -82,11 +84,11 @@ node {
                                        --env TF_VAR_aws_region=${AWS_REGION} \
                                        --env TF_VAR_os_distro_version=${DISTRO_VERSION} \
                                        --env TF_VAR_aws_access_key=${AWS_ACCESS_KEY} \
+                                       --env TF_VAR_debug_cidr="${DEBUG_CIDR}" \
                                        --env TF_VAR_lh_aws_instance_name_controlplane="${JOB_BASE_NAME}-ctrl" \
                                        --env TF_VAR_lh_aws_instance_name_worker="${JOB_BASE_NAME}-wrk" \
                                        --env TF_VAR_lh_aws_instance_type_controlplane=${CONTROLPLANE_INSTANCE_TYPE} \
                                        --env TF_VAR_lh_aws_instance_type_worker=${WORKER_INSTANCE_TYPE}\
-                                       --env TF_VAR_block_device_size_worker=${BLOCK_DEVICE_SIZE} \
                                        --env TF_VAR_aws_secret_key=${AWS_SECRET_KEY} \
                                        --env AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY} \
                                        --env AWS_SECRET_ACCESS_KEY=${AWS_SECRET_KEY} \

@@ -24,6 +24,7 @@ modprobe uio
 modprobe uio_pci_generic
 modprobe vfio_pci
 modprobe nvme-tcp
+modprobe ublk_drv || echo "ublk_drv is not available on $(uname -r), skipping"
 modprobe dm_crypt
 touch /etc/modules-load.d/modules.conf
 cat > /etc/modules-load.d/modules.conf <<EOF
@@ -32,6 +33,7 @@ uio_pci_generic
 vfio_pci
 nvme-tcp
 dm_crypt
+ublk_drv
 EOF
 
 echo 1024 > /sys/kernel/mm/hugepages/hugepages-2048kB/nr_hugepages
@@ -96,6 +98,19 @@ kubelet-arg:
   - cpu-manager-policy=none
   - reserved-cpus=0
 EOF
+
+if [[ -n "${registry_ip}" ]]; then
+  mkdir -p /etc/rancher/k3s
+  cat << EOF > /etc/rancher/k3s/registry-ca.crt
+${registry_ca}
+EOF
+  cat << EOF > /etc/rancher/k3s/registries.yaml
+configs:
+  "${registry_ip}":
+    tls:
+      ca_file: /etc/rancher/k3s/registry-ca.crt
+EOF
+fi
 
 until (curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="agent" INSTALL_K3S_VERSION="${k3s_version}" sh -); do
   echo 'k3s agent did not install correctly'

@@ -103,11 +103,18 @@ def cleanup_global_manager_api_partition():
                     raise
 
 
+# control plane nodes on which network latency has been applied by this process,
+# so cleanup can be skipped entirely when nothing was applied
+_control_plane_nodes_with_latency = set()
+
+
 def setup_control_plane_network_latency(latency_in_ms=0):
     if latency_in_ms != 0:
         logging(f"Setting up control plane network latency with {latency_in_ms} ms")
         control_plane_nodes = Node().list_node_names_by_role("control-plane")
         for control_plane_node in control_plane_nodes:
+            # record before applying so a partial failure is still cleaned up
+            _control_plane_nodes_with_latency.add(control_plane_node)
             ns_mnt = os.path.join(HOST_ROOTFS, "proc/1/ns/mnt")
             ns_net = os.path.join(HOST_ROOTFS, "proc/1/ns/net")
             manifest = new_pod_manifest(
@@ -122,9 +129,10 @@ def setup_control_plane_network_latency(latency_in_ms=0):
 
 
 def cleanup_control_plane_network_latency():
+    if not _control_plane_nodes_with_latency:
+        return
     logging("Cleaning up control plane network latency")
-    control_plane_nodes = Node().list_node_names_by_role("control-plane")
-    for control_plane_node in control_plane_nodes:
+    for control_plane_node in sorted(_control_plane_nodes_with_latency):
         ns_mnt = os.path.join(HOST_ROOTFS, "proc/1/ns/mnt")
         ns_net = os.path.join(HOST_ROOTFS, "proc/1/ns/net")
         manifest = new_pod_manifest(
@@ -136,6 +144,7 @@ def cleanup_control_plane_network_latency():
         )
         pod_name = manifest['metadata']['name']
         create_pod(manifest, is_wait_for_pod_succeeded=True)
+        _control_plane_nodes_with_latency.discard(control_plane_node)
 
 
 def disconnect_node_network(node_name, disconnection_time_in_sec=10, port_number=None, wait=True):
@@ -248,6 +257,53 @@ def remove_pod_traffic_limit(pod_name, interface):
     )
 
 
+def inject_nfs_latency_on_node(node_name, nfs_server_ip, latency_in_ms):
+    ns_mnt = os.path.join(HOST_ROOTFS, "proc/1/ns/mnt")
+    ns_net = os.path.join(HOST_ROOTFS, "proc/1/ns/net")
+    cmd = (
+        f"IFACE=$(ip route get {nfs_server_ip} | awk '/dev/{{for(i=1;i<=NF;i++) if($i==\"dev\") print $(i+1)}}' | head -1); "
+        f"tc qdisc del dev $IFACE root 2>/dev/null || true; "
+        f"tc qdisc add dev $IFACE root handle 1: prio; "
+        f"tc qdisc add dev $IFACE parent 1:3 handle 30: netem delay {latency_in_ms}ms; "
+        f"tc filter add dev $IFACE protocol ip parent 1:0 prio 3 u32 match ip dst {nfs_server_ip}/32 flowid 1:3"
+    )
+    manifest = new_pod_manifest(
+        image=IMAGE_BUSYBOX,
+        command=["nsenter", f"--mount={ns_mnt}", f"--net={ns_net}", "--", "sh"],
+        args=["-c", cmd],
+        node_name=node_name,
+        labels={LABEL_TEST: LABEL_TEST_VALUE}
+    )
+    create_pod(manifest, is_wait_for_pod_succeeded=True)
+
+
+def cleanup_nfs_latency_on_node(node_name, nfs_server_ip):
+    ns_mnt = os.path.join(HOST_ROOTFS, "proc/1/ns/mnt")
+    ns_net = os.path.join(HOST_ROOTFS, "proc/1/ns/net")
+    cmd = (
+        f"IFACE=$(ip route get {nfs_server_ip} | awk '/dev/{{for(i=1;i<=NF;i++) if($i==\"dev\") print $(i+1)}}' | head -1); "
+        f"tc qdisc del dev $IFACE root 2>/dev/null || true"
+    )
+    manifest = new_pod_manifest(
+        image=IMAGE_BUSYBOX,
+        command=["nsenter", f"--mount={ns_mnt}", f"--net={ns_net}", "--", "sh"],
+        args=["-c", cmd],
+        node_name=node_name,
+        labels={LABEL_TEST: LABEL_TEST_VALUE}
+    )
+    create_pod(manifest, is_wait_for_pod_succeeded=True)
+
+
+def verify_nfs_latency_on_node(node_name, nfs_server_ip):
+    """Return True if a tc netem qdisc and u32 filter toward nfs_server_ip exist on the node."""
+    cmd = (
+        f"IFACE=$(ip route get {nfs_server_ip} | awk '/dev/{{for(i=1;i<=NF;i++) if($i==\"dev\") print $(i+1)}}' | head -1); "
+        f"tc qdisc show dev $IFACE | grep -q 'netem' && tc filter show dev $IFACE | grep -q 'flowid 1:3' && echo yes || echo no"
+    )
+    output = NodeExec(node_name).issue_cmd(cmd).strip()
+    return output == "yes"
+
+
 def get_pod_tcp_connections(pod_name):
     output = pod_exec(
         pod_name,
@@ -291,6 +347,29 @@ def drop_tcp_connection_replies(pod_name, connection,
         f"iptables -w -D INPUT {rule} || true; }} > /dev/null 2>&1 &"
     )
     pod_exec(pod_name, constant.LONGHORN_NAMESPACE, cmd)
+
+
+def manipulate_pod_egress(pod_name, command):
+    """Run an iptables command (sequence) in the pod's network namespace.
+
+    The command is run in the foreground so its output is returned and the
+    function blocks until it finishes.
+    """
+    logging(f"Manipulating pod {pod_name} egress traffic with: {command}")
+    wait_for_pod_status(
+        pod_name, "Running", namespace=constant.LONGHORN_NAMESPACE)
+    # pod_exec doesn't raise on a non-zero exit code, so report it.
+    cmd = (
+        "( set -e; "
+        "zypper install -y iptables > /dev/null; "
+        f"{command} ) 2>&1; "
+        "echo exit-status=$?"
+    )
+    output = pod_exec(pod_name, constant.LONGHORN_NAMESPACE, cmd)
+    assert "exit-status=0" in output.splitlines(), (
+        f"Failed to manipulate egress traffic in pod {pod_name} "
+        f"with command {command}: {output}"
+    )
 
 
 def _split_tcp_endpoint(endpoint):
