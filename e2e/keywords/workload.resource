@@ -234,6 +234,11 @@ Wait for volume of ${workload_kind} ${workload_id} attached and unknown
     ${volume_name} =    get_workload_volume_name    ${workload_name}
     wait_for_volume_unknown    ${volume_name}
 
+Wait for volume of ${workload_kind} ${workload_id} not healthy
+    ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    ${volume_name} =    get_workload_volume_name    ${workload_name}
+    wait_for_volume_robustness_not    ${volume_name}    healthy
+
 Wait for volume of ${workload_kind} ${workload_id} faulted
     ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}
     ${volume_name} =    get_workload_volume_name    ${workload_name}
@@ -316,6 +321,14 @@ Wait for ${workload_kind} ${workload_id} pod stuck in ${expect_state} on the ori
     wait_for_pod_kept_in_state    ${workload_name}    ${expect_state}
     wait_for_workload_pod_on_node    ${workload_name}    ${last_volume_node}
 
+Wait for ${workload_kind} ${workload_id} pods restarted
+    [Arguments]    ${timeout}=${None}
+    [Documentation]    Return True if all pods restarted within the retries, False otherwise.
+    ...    ${timeout} is the number of retries, the default retry count is used if it is not set.
+    ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    ${restarted} =    wait_for_workload_pods_restarted    ${workload_name}    ${timeout}
+    RETURN    ${restarted}
+
 Wait for ${workload_kind} ${workload_id} pod stuck in ${expect_state}
     ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}
     wait_for_pod_kept_in_state    ${workload_name}    ${expect_state}
@@ -358,6 +371,11 @@ Delete Longhorn ${workload_kind} ${workload_name} pod on node ${node_id}
     END
     ${longhorn_namespace} =    get_longhorn_namespace
     delete_workload_pod_on_node    ${workload_name}    ${node_name}    ${longhorn_namespace}    ${label_selector}
+
+Wait for Longhorn ${workload_kind} ${workload_name} pod on node ${node_id} deleted
+    ${node_name} =    get_node_by_index    ${node_id}
+    ${longhorn_namespace} =    get_longhorn_namespace
+    wait_for_workload_pod_deleted_on_node    ${workload_name}    ${node_name}    ${longhorn_namespace}
 
 Delete Longhorn ${workload_kind} ${workload_name} pod on all nodes
     ${node_names} =    list_node_names_by_role    worker
