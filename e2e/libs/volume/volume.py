@@ -91,8 +91,8 @@ class Volume(Base):
         output = ssh_exec(node_name, shlex.quote(command))
         return output.strip().splitlines()[-1].split()[0]
 
-    def create(self, volume_name, size, numberOfReplicas, frontend, migratable, dataLocality, accessMode, dataEngine, backingImage, Standby, fromBackup, encrypted, nodeSelector, diskSelector, backupBlockSize, rebuildConcurrentSyncLimit, snapshotMaxCount, replicaAutoBalance, dataSource, cloneMode, retry, dataLayout=None, wait=True):
-        return self.volume.create(volume_name, size, numberOfReplicas, frontend, migratable, dataLocality, accessMode, dataEngine, backingImage, Standby, fromBackup, encrypted, nodeSelector, diskSelector, backupBlockSize, rebuildConcurrentSyncLimit, snapshotMaxCount, replicaAutoBalance, dataSource, cloneMode, retry, dataLayout=dataLayout, wait=wait)
+    def create(self, volume_name, size, numberOfReplicas, frontend, migratable, dataLocality, accessMode, dataEngine, backingImage, Standby, fromBackup, encrypted, nodeSelector, diskSelector, backupBlockSize, rebuildConcurrentSyncLimit, snapshotMaxCount, replicaAutoBalance, dataSource, cloneMode, retry, dataLayout=None, wait=True, sharedBlock=False):
+        return self.volume.create(volume_name, size, numberOfReplicas, frontend, migratable, dataLocality, accessMode, dataEngine, backingImage, Standby, fromBackup, encrypted, nodeSelector, diskSelector, backupBlockSize, rebuildConcurrentSyncLimit, snapshotMaxCount, replicaAutoBalance, dataSource, cloneMode, retry, dataLayout=dataLayout, wait=wait, sharedBlock=sharedBlock)
 
     def delete(self, volume_name, wait):
         return self.volume.delete(volume_name, wait)
@@ -209,11 +209,11 @@ class Volume(Base):
     def write_random_data(self, volume_name, size, data_id):
         return self.volume.write_random_data(volume_name, size, data_id)
 
-    def write_data_at_offset(self, volume_name, size_mb, offset_mb):
-        return self.volume.write_data_at_offset(volume_name, size_mb, offset_mb)
+    def write_data_at_offset(self, volume_name, size_mb, offset_mb, node_name=None):
+        return self.volume.write_data_at_offset(volume_name, size_mb, offset_mb, node_name=node_name)
 
-    def get_checksum_at_offset(self, volume_name, offset_mb, size_mb):
-        return self.volume.get_checksum_at_offset(volume_name, offset_mb, size_mb)
+    def get_checksum_at_offset(self, volume_name, offset_mb, size_mb, node_name=None):
+        return self.volume.get_checksum_at_offset(volume_name, offset_mb, size_mb, node_name=node_name)
 
     def prefill_with_fio(self, volume_name, size):
         return self.volume.prefill_with_fio(volume_name, size)
