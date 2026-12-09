@@ -35,8 +35,10 @@ class recurringjob_keywords:
         logging(f"Creating recurringjob {job_name}, task={task}, groups={groups}, cron={cron}, retain={retain}, concurrency={concurrency}, labels={labels}")
         self.recurringjob.create(job_name, task=task, groups=groups, cron=cron, retain=int(retain), concurrency=concurrency, labels=labels)
 
-    def create_recurringjob_for_volume(self, volume_name, task, cron="*/2 * * * *", retain=1):
-        job_name = volume_name + '-' + task
+    def create_recurringjob_for_volume(self, volume_name, task, cron="*/2 * * * *", retain=1, job_name=None):
+        # the job name must be 40 characters or less, so a caller can give a short one
+        # instead of the default "<volume name>-<task>" which is too long for pvc-xxx volumes
+        job_name = job_name or volume_name + '-' + task
 
         logging(f'Creating recurringjob {job_name} for volume {volume_name}, retain={retain}')
         self.recurringjob.create(job_name, task=task, cron=cron, retain=int(retain))
