@@ -194,3 +194,36 @@ class snapshot_keywords:
             time.sleep(self.retry_interval)
         assert False, (f"Timed out waiting for volume {volume_name} to have {count} "
                        f"system-generated snapshots; got {len(system_snapshots)}")
+<<<<<<< HEAD
+=======
+
+    def wait_for_volume_active_snapshot_count_with_prefix(self, volume_name, prefix, count):
+        count = int(count)
+        matched = []
+        for i in range(self.retry_count):
+            matched = [s.name for s in self.snapshot.list(volume_name)
+                       if s.name.startswith(prefix) and not s.removed]
+            logging(f"Waiting for volume {volume_name} to have {count} active snapshots "
+                    f"with prefix {prefix}, currently {matched} ... ({i})")
+            if len(matched) == count:
+                return
+            time.sleep(self.retry_interval)
+        assert False, (f"Timed out waiting for volume {volume_name} to have {count} active "
+                       f"snapshots with prefix {prefix}; got {matched}")
+
+    def wait_for_volume_system_generated_snapshot_cr_count(self, volume_name, count):
+        """Count the system-generated snapshots by the snapshot CRs, so it also works for a detached volume
+        (listing snapshots through the volume API requires the volume to be attached)."""
+        count = int(count)
+        system_snapshots = []
+        for i in range(self.retry_count):
+            system_snapshots = [s["metadata"]["name"] for s in self.snapshot.list_cr(volume_name)
+                                if not s.get("status", {}).get("userCreated")]
+            logging(f"Waiting for volume {volume_name} to have {count} system-generated snapshot CRs, "
+                    f"currently {len(system_snapshots)} {system_snapshots} ... ({i})")
+            if len(system_snapshots) == count:
+                return
+            time.sleep(self.retry_interval)
+        assert False, (f"Timed out waiting for volume {volume_name} to have {count} "
+                       f"system-generated snapshot CRs; got {len(system_snapshots)} {system_snapshots}")
+>>>>>>> 580398d (test(robot): add test cases Test Snapshot Cleanup Recurring Job With Detached Volume and Test Filesystem Trim Recurring Job With Detached Volume)
