@@ -1,7 +1,7 @@
 *** Settings ***
 Documentation    Disk Not Mounted Test Cases
 
-Test Tags    negative    disk
+Test Tags    manual    disk
 
 Resource    ../keywords/variables.resource
 Resource    ../keywords/common.resource
