@@ -5,6 +5,7 @@ Library    Collections
 Library    ../libs/keywords/common_keywords.py
 Library    ../libs/keywords/recurringjob_keywords.py
 Library    ../libs/keywords/volume_keywords.py
+Library    ../libs/keywords/workload_keywords.py
 
 *** Keywords ***
 Create ${job_task} recurringjob ${job_id}
@@ -20,6 +21,18 @@ Create recurringjob for volume ${volume_id} with
     [Arguments]    &{config}
     ${volume_name} =   generate_name_with_suffix    volume    ${volume_id}
     create_recurringjob_for_volume    ${volume_name}    &{config}
+
+Create recurringjob with task ${job_task} for ${workload_kind} ${workload_id} volume
+    [Arguments]    &{config}
+    ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    ${volume_name} =    get_workload_volume_name    ${workload_name}
+    # the job name is limited to 40 characters, so don't use the pvc-xxx volume name
+    ${job_name} =    generate_name_with_suffix    ${job_task}    ${workload_id}
+    create_recurringjob_for_volume    ${volume_name}    task=${job_task}    job_name=${job_name}    &{config}
+
+Wait for recurringjob ${job_task} of ${workload_kind} ${workload_id} volume to finish without error
+    ${job_name} =    generate_name_with_suffix    ${job_task}    ${workload_id}
+    wait_for_recurringjob_pod_completion_without_error    ${job_name}
 
 Check recurringjobs for volume ${volume_id} work
     ${volume_name} =   generate_name_with_suffix    volume    ${volume_id}
