@@ -14,27 +14,7 @@ provider "rancher2" {
   secret_key = var.secret_key
 }
 
-resource "rancher2_catalog_v2" "longhorn_repo" {
-  cluster_id = "local"
-  name = "longhorn-repo"
-  git_repo = var.rancher_chart_git_repo
-  git_branch = var.rancher_chart_git_branch
-}
-
-# wait for longhorn repo synced before fetching the longhorn chart
-resource "time_sleep" "wait_60_seconds" {
-  depends_on = [
-    rancher2_catalog_v2.longhorn_repo
-  ]
-
-  create_duration = "60s"
-}
-
 resource "null_resource" "wait_for_rancher_webhook" {
-  depends_on = [
-    time_sleep.wait_60_seconds
-  ]
-
   provisioner "local-exec" {
     command = <<EOT
       set -e
@@ -99,5 +79,5 @@ image:
     ui:
       repository: ${var.longhorn_repo == "rancher" ? "${var.longhorn_repo}/mirrored-longhornio-" : "${var.longhorn_repo}/"}longhorn-ui
 EOF
-  wait = true
+  wait = false
 }
