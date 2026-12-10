@@ -46,3 +46,23 @@ class setting_keywords:
         expected_hex = f"{expected_mask:x}"
         logging(f"Node {node_name} ({cpu_cores} CPUs): isolation={isolation_enabled}, expected_rps={expected_hex}")
         return f"(?i)0*{expected_hex}\\s*$"
+    def update_setting_with_node_group_overrides(self, key, value, overrides):
+        self.setting.update_setting_with_node_group_overrides(key, value, overrides)
+
+    def set_setting_node_group_override(self, key, group, override, value=None):
+        self.setting.set_setting_node_group_override(key, group, override, value)
+
+    def clear_setting_node_group_overrides(self, key):
+        self.setting.clear_setting_node_group_overrides(key)
+
+    def get_setting_node_group_overrides(self, key):
+        return self.setting.get_setting_node_group_overrides(key)
+
+    def clear_all_setting_node_group_overrides(self):
+        self.setting.clear_all_setting_node_group_overrides()
+
+    def is_setting_applied(self, key):
+        return self.setting.is_setting_applied(key)
+
+    def wait_for_setting_applied(self, key):
+        self.setting.wait_for_setting_applied(key)
