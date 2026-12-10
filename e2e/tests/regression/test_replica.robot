@@ -177,13 +177,13 @@ Test Node Drain After Node Deletion
     ...
     ...    1. Set node-drain-policy to block-for-eviction-if-contains-last-replica
     ...    2. Create a volume with 3 replicas
-    ...    3. Create PV/PVC for the volume, and create a pod to use it
+    ...    3. Create PV/PVC for the volume, and create a pod on node 0 to use it
     ...    4. Write some data to the pod
     ...    5. Delete the pod to detach the volume
     ...    6. Delete node 1
     ...    7. Wait for node 1 to be not ready
     ...    8. Drain node 2
-    ...    9. Recreate a pod to use the volume
+    ...    9. Recreate a pod on node 0 to use the volume
     ...    10. Wait for the pod running
     ...    11. Wait for the volume degraded
     ...    12. Check data integrity
@@ -192,7 +192,7 @@ Test Node Drain After Node Deletion
     And Wait for volume 0 detached
     And Create persistentvolume for volume 0
     And Create persistentvolumeclaim for volume 0
-    And Create pod 0 using volume 0
+    And Create pod 0 using volume 0 on node 0
     And Wait for pod 0 running
     And Write 100 MB data to file data.txt in pod 0
 
@@ -202,7 +202,7 @@ Test Node Drain After Node Deletion
     And Wait for Longhorn node 1 down
     And Force drain node 2
 
-    Then Create pod 0 using volume 0
+    Then Create pod 0 using volume 0 on node 0
     And Wait for pod 0 running
     And Wait for volume 0 degraded
     And Check pod 0 data in file data.txt is intact

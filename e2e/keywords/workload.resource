@@ -22,6 +22,13 @@ Create pod ${pod_id} using volume ${volume_id}
     ${claim_name} =    generate_name_with_suffix    volume    ${volume_id}
     create_pod    ${pod_name}    ${claim_name}    &{config}
 
+Create pod ${pod_id} using volume ${volume_id} on node ${node_id}
+    [Arguments]    &{config}
+    ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
+    ${claim_name} =    generate_name_with_suffix    volume    ${volume_id}
+    ${node_name} =    get_node_by_index    ${node_id}
+    create_pod    ${pod_name}    ${claim_name}    node_name=${node_name}    &{config}
+
 Create pod ${pod_id} using persistentvolumeclaim ${claim_id}
     [Arguments]    &{config}
     ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}

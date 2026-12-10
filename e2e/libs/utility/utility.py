@@ -380,7 +380,13 @@ def get_longhorn_base_url():
                 # check if longhorn manager port is open before calling get_client
                 for ip in ips:
                     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                    mgr_port_open = sock.connect_ex((ip, 9500))
+                    # the manager on a deleted/down node is unreachable, and
+                    # without a timeout connect_ex blocks for minutes
+                    sock.settimeout(3)
+                    try:
+                        mgr_port_open = sock.connect_ex((ip, 9500))
+                    finally:
+                        sock.close()
                     if mgr_port_open == 0:
                         longhorn_client_url = f"http://{ip}:9500"
                         return longhorn_client_url
@@ -413,7 +419,13 @@ def get_longhorn_client():
                 # check if longhorn manager port is open before calling get_client
                 for ip in ips:
                     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                    mgr_port_open = sock.connect_ex((ip, 9500))
+                    # the manager on a deleted/down node is unreachable, and
+                    # without a timeout connect_ex blocks for minutes
+                    sock.settimeout(3)
+                    try:
+                        mgr_port_open = sock.connect_ex((ip, 9500))
+                    finally:
+                        sock.close()
                     if mgr_port_open == 0:
                         longhorn_client = from_env(url=f"http://{ip}:9500/v1/schemas")
                         return longhorn_client
