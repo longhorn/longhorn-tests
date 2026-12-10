@@ -46,11 +46,13 @@ Test Allow Snapshots Removal During Trim
     ...   16. Write file 7
     ...   17. Remove file 6 and file 7
     ...   18. Do filesystem trim
-    ...   19. Verify that snap 6 is not marked as removed,
-    ...       and snap 6 and volume head size are shrunk
+    ...   19. Verify that snap 6 is not marked as removed and its size does not change,
+    ...       and the volume head size is shrunk
+    ...   20. Detach and re-attach the volume without frontend, and revert the volume to snap 6
+    ...   21. Recreate a pod to mount the volume. Verify the file 6
     ...
-    ...   20. Detach and re-attach the volume without frontend, and revert the volume to snap 1
-    ...   21. Recreate a pod to mount the volume. Verify the file 0 and file 1
+    ...   22. Detach and re-attach the volume without frontend, and revert the volume to snap 1
+    ...   23. Recreate a pod to mount the volume. Verify the file 0 and file 1
     IF    '${DATA_ENGINE}' == 'v2'
         Skip    v2 volumes don't support unmapMarkSnapChainRemoved option
     END
@@ -111,6 +113,7 @@ Test Allow Snapshots Removal During Trim
 
     When Update volume 0 unmapMarkSnapChainRemoved to disabled
     And Write 256 MB data to file file6 in pod 0
+    And Record file file6 checksum in pod 0 as checksum 6
     And Create snapshot 6 of volume 0
     And Write 256 MB data to file file7 in pod 0
     Then Run commands in pod 0    commands=rm /data/file6 /data/file7 && sync
@@ -119,8 +122,23 @@ Test Allow Snapshots Removal During Trim
 
     When Trim volume 0
     Then Validate snapshot 6 is not marked as removed in volume 0 snapshot list
-    And Volume 0 snapshot 6 size should be less than 64Mi
+    # snap 6 is not removed and holds file 6, so the trim must not punch it
+    And Volume 0 snapshot 6 size should be greater than 256Mi
     And Volume 0 volume head size should be less than 64Mi
+
+    And Delete pod 0
+    And Wait for volume 0 detached
+    And Attach volume 0 in maintenance mode
+    And Wait for volume 0 attached
+    And Wait for volume 0 healthy
+    When Revert volume 0 to snapshot 6
+    And Detach volume 0
+    And Wait for volume 0 detached
+
+    And Create pod 0 using volume 0
+    And Wait for pod 0 running
+    And Wait for volume 0 healthy
+    Then Check pod 0 file file6 checksum matches checksum 6
 
     And Delete pod 0
     And Wait for volume 0 detached
