@@ -24,8 +24,9 @@ class BackingImage(Base):
         if self._strategy == LonghornOperationStrategy.REST:
             self.backing_image = Rest()
 
-    def create(self, name, url, expectedChecksum, dataEngine, minNumberOfCopies, parameters, wait):
-        sourceType = self.BACKING_IMAGE_SOURCE_TYPE_DOWNLOAD if url else self.BACKING_IMAGE_SOURCE_TYPE_FROM_VOLUME
+    def create(self, name, url, expectedChecksum, dataEngine, minNumberOfCopies, parameters, wait, sourceType=None):
+        if not sourceType:
+            sourceType = self.BACKING_IMAGE_SOURCE_TYPE_DOWNLOAD if url else self.BACKING_IMAGE_SOURCE_TYPE_FROM_VOLUME
         return self.backing_image.create(name, sourceType, url, expectedChecksum, dataEngine, minNumberOfCopies, parameters, wait)
 
     def update(self, name, key, value):

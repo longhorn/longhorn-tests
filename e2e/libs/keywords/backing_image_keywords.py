@@ -8,8 +8,8 @@ class backing_image_keywords:
     def __init__(self):
         self.backing_image = BackingImage()
 
-    def create_backing_image(self, name, url, expectedChecksum="", dataEngine="v1", minNumberOfCopies=1, parameters=None, wait=True):
-        self.backing_image.create(name, url, expectedChecksum, dataEngine, minNumberOfCopies, parameters, wait)
+    def create_backing_image(self, name, url=None, expectedChecksum="", dataEngine="v1", minNumberOfCopies=1, parameters=None, wait=True, source_type=None):
+        self.backing_image.create(name, url, expectedChecksum, dataEngine, minNumberOfCopies, parameters, wait, source_type)
 
     def update_backing_image(self, name, field_name, field_value):
         self.backing_image.update(name, field_name, field_value)
