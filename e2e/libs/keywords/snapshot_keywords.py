@@ -181,3 +181,19 @@ class snapshot_keywords:
             time.sleep(self.retry_interval)
         assert False, (f"Timed out waiting for volume {volume_name} to have {count} "
                        f"system-generated snapshots; got {len(system_snapshots)}")
+
+    def wait_for_volume_system_generated_snapshot_cr_count(self, volume_name, count):
+        """Count the system-generated snapshots by the snapshot CRs, so it also works for a detached volume
+        (listing snapshots through the volume API requires the volume to be attached)."""
+        count = int(count)
+        system_snapshots = []
+        for i in range(self.retry_count):
+            system_snapshots = [s["metadata"]["name"] for s in self.snapshot.list_cr(volume_name)
+                                if not s.get("status", {}).get("userCreated")]
+            logging(f"Waiting for volume {volume_name} to have {count} system-generated snapshot CRs, "
+                    f"currently {len(system_snapshots)} {system_snapshots} ... ({i})")
+            if len(system_snapshots) == count:
+                return
+            time.sleep(self.retry_interval)
+        assert False, (f"Timed out waiting for volume {volume_name} to have {count} "
+                       f"system-generated snapshot CRs; got {len(system_snapshots)} {system_snapshots}")
