@@ -230,3 +230,6 @@ Get Pod By Label Selector
 
 Check CSI driver storage capacity is ${expected_value}
     check_csi_driver_storage_capacity    ${expected_value}
+
+Verify ControllerPublishVolume of volume ${volume_name} on node ${node_name} completes within ${seconds} seconds
+    verify_csi_controller_publish_volume_latency    ${volume_name}    ${node_name}    ${seconds}

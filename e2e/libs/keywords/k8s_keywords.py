@@ -29,6 +29,7 @@ from k8s.k8s import get_lease_holder
 from k8s.k8s import wait_for_lease_holder_changed
 from k8s.k8s import verify_pods_log_after_time_contains
 from k8s.k8s import verify_pods_log_after_time_not_contains
+from k8s.k8s import verify_csi_controller_publish_volume_latency
 from k8s.k8s import wait_for_node_ready
 from k8s.k8s import wait_for_node_down
 from k8s.k8s import get_csi_driver_storage_capacity
@@ -213,6 +214,9 @@ class k8s_keywords:
     def verify_pods_log_after_time_not_contains(self, label_selector, unexpected_log, test_start_time, namespace=constant.LONGHORN_NAMESPACE):
         return verify_pods_log_after_time_not_contains(label_selector, unexpected_log, test_start_time, namespace)
 
+    def verify_csi_controller_publish_volume_latency(self, volume_name, node_name, max_seconds, since="10m"):
+        return verify_csi_controller_publish_volume_latency(volume_name, node_name, max_seconds, since)
+
     def is_namespaced_pods_all_running(self, namespace):
         return is_namespaced_pods_all_running(namespace)
 
@@ -225,4 +229,3 @@ class k8s_keywords:
     def wait_for_cluster_ready(self):
         logging("Waiting for all Kubernetes nodes to be ready")
         wait_for_cluster_ready()
-

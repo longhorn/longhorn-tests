@@ -1,6 +1,7 @@
 import time
 import os
 import json
+import re
 import yaml
 
 from kubernetes import client
@@ -400,6 +401,49 @@ def verify_pods_log_after_time_not_contains(label_selector, unexpected_log, test
         )
     for pod in pods:
         verify_pod_log_after_time_not_contains(pod, unexpected_log, test_start_time, namespace)
+
+def verify_csi_controller_publish_volume_latency(volume_name, node_name, max_seconds, since="10m", namespace=constant.LONGHORN_NAMESPACE):
+    # The csi-attacher calls ControllerPublishVolume through the CSI socket of the plugin pod
+    # on the node where the attacher runs, not the target node, so check all plugin pods.
+    # The response log has no volume or node id, so a response can only be attributed to the
+    # target request if no other ControllerPublishVolume request is in flight in the same pod.
+    pods = get_pods_by_label_selector("app=longhorn-csi-plugin", namespace)
+    assert pods, f"No longhorn-csi-plugin pods found in namespace '{namespace}'"
+    matched = 0
+    for pod in pods:
+        logs = subprocess_exec_cmd(["kubectl", "logs", pod, "-n", namespace,
+                                    "-c", "longhorn-csi-plugin", f"--since={since}"])
+        in_flight, start, overlapped = 0, None, False
+        for line in logs.splitlines():
+            if "ControllerPublishVolume: " not in line:
+                continue
+            entry = re.search(r'time="([^"]+)".*?msg=("(?:\\.|[^"\\])*")', line)
+            assert entry, f"Cannot parse CSI log entry: {line}"
+            timestamp = datetime.fromisoformat(entry[1].replace("Z", "+00:00"))
+            msg = json.loads(entry[2])
+            if msg.startswith("ControllerPublishVolume: req: "):
+                in_flight += 1
+                req = json.loads(msg.split("req: ", 1)[1])
+                if req.get("volume_id") == volume_name and req.get("node_id") == node_name:
+                    start, overlapped = timestamp, in_flight > 1
+                elif start is not None:
+                    overlapped = True
+            else:
+                in_flight = max(0, in_flight - 1)
+                if start is None:
+                    continue
+                assert not overlapped, f"Cannot attribute ControllerPublishVolume response in {pod}: other requests overlap the target request"
+                if msg.startswith("ControllerPublishVolume: rsp:"):
+                    duration = (timestamp - start).total_seconds()
+                    logging(f"ControllerPublishVolume {volume_name} on {node_name} in {pod} took {duration}s")
+                    assert 0 <= duration < float(max_seconds), \
+                        f"ControllerPublishVolume took {duration}s in {pod}, expected < {max_seconds}s"
+                    matched += 1
+                else:
+                    logging(f"ControllerPublishVolume {volume_name} on {node_name} in {pod} failed: {msg}")
+                start = None
+        assert start is None, f"No ControllerPublishVolume response for volume {volume_name} on node {node_name} in {pod}"
+    assert matched, f"No successful ControllerPublishVolume call found for volume {volume_name} on node {node_name}"
 
 def deploy_system_upgrade_controller():
     logging(f"Deploying system upgrade controller")
