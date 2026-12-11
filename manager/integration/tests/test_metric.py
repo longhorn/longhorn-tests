@@ -8,6 +8,7 @@ from kubernetes.stream import stream
 from prometheus_client.parser import text_string_to_metric_families
 
 from common import client, core_api, pod, volume_name, batch_v1_api  # NOQA
+from common import disable_auto_salvage  # NOQA
 
 from common import delete_replica_processes
 from common import create_pv_for_volume
@@ -374,7 +375,8 @@ def check_metric_count_all_nodes(client, core_api, metric_name, metric_labels, e
 
 
 @pytest.mark.parametrize("pvc_namespace", [LONGHORN_NAMESPACE, "default"])  # NOQA
-def test_volume_metrics(client, core_api, volume_name, pvc_namespace): # NOQA
+def test_volume_metrics(client, core_api, volume_name, pvc_namespace,  # NOQA
+                        disable_auto_salvage): # NOQA
     """
     https://longhorn.io/docs/master/monitoring/metrics/#volume
 
@@ -461,6 +463,13 @@ def test_volume_metrics(client, core_api, volume_name, pvc_namespace): # NOQA
     labels = dict(metric_labels, state="faulted")
     check_metric_with_state(core_api, "longhorn_volume_robustness",
                             labels, longhorn_volume_robustness["faulted"])
+
+    # auto-salvage is disabled to keep the volume faulted long enough to be
+    # observed, so salvage the replicas manually.
+    # The volume is still detaching right after turning faulted, and salvage
+    # is only allowed once it is detached.
+    volume = wait_for_volume_detached(client, volume_name)
+    volume.salvage(names=[r.name for r in volume.replicas])
 
     # verify longhorn_volume_state when volume is attached or detached
     volume = wait_for_volume_healthy(client, volume_name)
