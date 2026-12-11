@@ -113,6 +113,28 @@ All engine image daemonset should have liveness probe settings
     END
 
 *** Test Cases ***
+Test Guaranteed Instance Manager CPU Maximum Value
+    [Documentation]    Verify the maximum instance manager CPU reservation for v1, and also for v2 when the selected data engine is v2.
+    ...    Issue: https://github.com/longhorn/longhorn/issues/13641
+    When Setting guaranteed-instance-manager-cpu is set to {"v1":"50","v2":"12"}
+    Then Wait Until Keyword Succeeds    ${RETRY_COUNT}s    ${RETRY_INTERVAL}s
+    ...    All v1 instance manager pods should request 50 percent of allocatable CPU
+    And Set setting guaranteed-instance-manager-cpu to {"v1":"51","v2":"12"} will fail
+
+    IF    '${DATA_ENGINE}' == 'v2'
+        # Wait for v1 instance managers to release their CPU request, otherwise the
+        # recreated v2 instance managers may not be schedulable.
+        When Setting guaranteed-instance-manager-cpu is set to {"v1":"12","v2":"12"}
+        And Wait Until Keyword Succeeds    ${RETRY_COUNT}s    ${RETRY_INTERVAL}s
+        ...    All v1 instance manager pods should request 12 percent of allocatable CPU
+        And Setting guaranteed-instance-manager-cpu is set to {"v1":"12","v2":"50"}
+        And Wait for v2 instance manager pods restarted
+        And Wait for longhorn ready
+        Then Wait Until Keyword Succeeds    ${RETRY_COUNT}s    ${RETRY_INTERVAL}s
+        ...    All v2 instance manager pods should request 50 percent of allocatable CPU
+        And Set setting guaranteed-instance-manager-cpu to {"v1":"12","v2":"51"} will fail
+    END
+
 Test Setting Update With Valid Value
     [Documentation]    Test that valid setting updates are applied correctly.
     [Template]    Update Setting To Valid Value And Verify
