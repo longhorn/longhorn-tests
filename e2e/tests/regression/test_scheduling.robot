@@ -442,6 +442,7 @@ Test Storageclass Allowed Topologies With Empty Csi Allowed Topology Keys
     ...            - <node-name>
     Given Setting csi-allowed-topology-keys is set to ${EMPTY}
     And Rollout restart daemonset longhorn-csi-plugin in namespace longhorn-system
+    And Wait for rollout of daemonset longhorn-csi-plugin in namespace longhorn-system to complete
     When Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}    allowedTopologies={"kubernetes.io/hostname":"${NODE_2}"}
     And Create persistentvolumeclaim 0    sc_name=longhorn-test
     And Create deployment 0 with persistentvolumeclaim 0
@@ -473,6 +474,7 @@ Test Storageclass Allowed Topologies With Csi Allowed Topology Keys
     ...            - <node-name>
     Given Setting csi-allowed-topology-keys is set to kubernetes.io/hostname
     And Rollout restart daemonset longhorn-csi-plugin in namespace longhorn-system
+    And Wait for rollout of daemonset longhorn-csi-plugin in namespace longhorn-system to complete
     When Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}    allowedTopologies={"kubernetes.io/hostname":"${NODE_2}"}
     And Create persistentvolumeclaim 0    sc_name=longhorn-test
     And Create deployment 0 with persistentvolumeclaim 0
