@@ -926,8 +926,9 @@ Record volume ${volume_id} replica names
     record_volume_replica_names    ${volume_name}
 
 Check volume ${volume_id} replica names are as recorded
+    [Arguments]    @{replica_names}
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
-    check_volume_replica_names_recorded    ${volume_name}
+    check_volume_replica_names_recorded    ${volume_name}    @{replica_names}
 
 Upgrade volume ${volume_id} engine to compatible engine image
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}

@@ -73,6 +73,14 @@ Keep writing data to pod ${pod_id}
     ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
     keep_writing_workload_pod_data    ${pod_name}
 
+Write ${size_mb} MB data to ${workload_kind} ${workload_id} at offset ${offset_mb}
+    ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    write_block_range_with_md5    ${workload_name}    ${offset_mb}    ${size_mb}
+
+Check ${size_mb} MB data of ${workload_kind} ${workload_id} at offset ${offset_mb} is intact
+    ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    check_block_range_md5    ${workload_name}    ${offset_mb}    ${size_mb}
+
 Write ${size} MB data to file ${file_name} in pod ${pod_id}
     ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
     write_workload_pod_random_data    ${pod_name}    ${size}    ${file_name}
