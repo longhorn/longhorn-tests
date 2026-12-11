@@ -1838,6 +1838,8 @@ def cleanup_client():
     # cleanup test disks
     cleanup_test_disks(client)
 
+    cleanup_all_orphans(client)
+
     if recurring_job_feature_supported(client):
         cleanup_all_recurring_jobs(client)
 
@@ -6548,6 +6550,28 @@ def restore_backup_and_get_data_checksum(client, core_api, backup, pod,
                                      'default')
 
     return data_checksum, output, restore_pod_name
+
+
+def cleanup_all_orphans(client):
+    """
+    Clean up all orphans so the test cases that assert the orphan count are
+    not affected by the orphans left by the previous test cases.
+    :param client: The Longhorn client to use in the request.
+    """
+    if not hasattr(client, "list_orphan"):
+        return
+
+    for orphan in client.list_orphan():
+        # ignore the error when clean up, the orphan might be deleted already
+        try:
+            client.delete(orphan)
+        except Exception as e:
+            print(f"Failed to delete orphan {orphan.name}: {e}")
+
+    for _ in range(RETRY_COUNTS):
+        if len(client.list_orphan()) == 0:
+            return
+        time.sleep(RETRY_INTERVAL)
 
 
 def cleanup_all_support_bundles(client):
