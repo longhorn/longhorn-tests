@@ -264,7 +264,7 @@ Test Encrypted Volume Clone From Unencrypted Volume Should Fail
     When Create persistentvolumeclaim cloned-pvc from persistentvolumeclaim source-pvc    volume_type=RWO    sc_name=longhorn-crypto    storage_size=512Mi    wait_for_bound=${FALSE}
     Then Run command and wait for output
     ...    kubectl describe pvc cloned-pvc
-    ...    encryption settings must match (source: false, destination: true)
+    ...    encryption settings must match \\(source: false, destination: true\\)
     And Run command and wait for output
     ...    kubectl describe pvc cloned-pvc
     ...    admission webhook "validator.longhorn.io" denied the request
