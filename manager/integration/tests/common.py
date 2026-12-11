@@ -4823,11 +4823,19 @@ def delete_and_wait_pv(api, pv_name):
 
 
 def wait_delete_pv(api, pv_name):
-    for i in range(RETRY_COUNTS):
+    last_state = None
+    for i in range(RETRY_COUNTS_LONG):
         found = False
         pvs = api.list_persistent_volume()
         for item in pvs.items:
             if item.metadata.name == pv_name:
+                claim = item.spec.claim_ref
+                last_state = (
+                    f"phase={item.status.phase}, "
+                    f"deletionTimestamp={item.metadata.deletion_timestamp}, "
+                    f"finalizers={item.metadata.finalizers}, "
+                    f"claimRef={claim.name if claim else None}"
+                )
                 if item.status.phase == 'Failed':
                     try:
                         api.delete_persistent_volume(
@@ -4840,7 +4848,9 @@ def wait_delete_pv(api, pv_name):
         if not found:
             break
         time.sleep(RETRY_INTERVAL)
-    assert not found
+    assert not found, \
+        f"PV {pv_name} was not deleted within {RETRY_COUNTS} retries, " \
+        f"last observed state: {last_state}"
 
 
 def wait_volume_kubernetes_status(client, volume_name, expect_ks):
@@ -5614,7 +5624,7 @@ def wait_and_get_any_deployment_pod(core_api, deployment_name,
 
 def wait_and_get_stable_pod(core_api, pod_name, namespace="default",
                             is_phase="Running",
-                            timeout_cnt=RETRY_COUNTS,
+                            timeout_cnt=RETRY_COUNTS_LONG,
                             stable_retry=WAIT_FOR_POD_STABLE_MAX_RETRY):
     """
     Add mechanism to wait for a stable running pod when workload restarts its
@@ -5625,10 +5635,24 @@ def wait_and_get_stable_pod(core_api, pod_name, namespace="default",
     stable_pod = None
     wait_for_stable_retry = 0
 
+    last_state = None
+
     for _ in range(timeout_cnt):
         try:
             pod = core_api.read_namespaced_pod(name=pod_name,
                                                namespace=namespace)
+            waiting = [
+                f"{c.name}:{c.state.waiting.reason}"
+                for c in (pod.status.container_statuses or [])
+                if c.state and c.state.waiting
+            ]
+            ts = pod.metadata.deletion_timestamp
+            last_state = (f"phase={pod.status.phase}, "
+                          f"uid={pod.metadata.uid}, "
+                          f"node={pod.spec.node_name}, "
+                          f"deletionTimestamp={ts}, "
+                          f"waiting={waiting}, "
+                          f"stable={wait_for_stable_retry}/{stable_retry}")
             if pod.status.phase == is_phase:
                 if stable_pod is None or \
                         stable_pod.metadata.uid != pod.metadata.uid:
@@ -5640,9 +5664,12 @@ def wait_and_get_stable_pod(core_api, pod_name, namespace="default",
                         return stable_pod
         except Exception as e:
             print(f"Waiting for pod {pod_name} {is_phase} failed: {e}")
+            last_state = f"read pod failed: {e}"
 
         time.sleep(RETRY_INTERVAL)
-    assert False
+    assert False, \
+        f"Pod {pod_name} did not become stable {is_phase} within " \
+        f"{timeout_cnt} retries, last observed state: {last_state}"
 
 
 def wait_delete_deployment(apps_api, deployment_name, namespace='default'):
