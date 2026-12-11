@@ -17,6 +17,22 @@ Resource    ../keywords/workload.resource
 Test Setup    Set up test environment
 Test Teardown    Cleanup test resources
 
+*** Keywords ***
+Uninstall upgrade responder stack and cleanup test resources
+    [Documentation]    dev/upgrade-responder/install.sh deploys upgrade-responder, influxdb and grafana
+    ...    without the e2e label, so Cleanup test resources doesn't remove them. Their PVCs would
+    ...    leave attached Longhorn volumes behind and break later cases that require all volumes
+    ...    to be detached (e.g. system restore).
+    ${cmd} =    Catenate    SEPARATOR=${SPACE}
+    ...    pvs=$(kubectl get pvc influxdb grafana-pvc -n default -o jsonpath='{.items[*].spec.volumeName}' 2>/dev/null || true);
+    ...    helm uninstall longhorn-upgrade-responder -n default || true;
+    ...    cd /tmp/longhorn-upgrade-responder-src/dev/upgrade-responder/manifests
+    ...    && kubectl delete -f influxdb.yaml -f grafana.yaml --ignore-not-found;
+    ...    kubectl delete pvc influxdb grafana-pvc -n default --ignore-not-found;
+    ...    for v in $pvs; do kubectl wait --for=delete volumes.longhorn.io/$v -n longhorn-system --timeout=300s || true; done
+    Run command    ${cmd}
+    Cleanup test resources
+
 *** Test Cases ***
 Test IPv4 Only Environment
     [Tags]    uninstall
@@ -207,6 +223,7 @@ Test Upgrade Responder Collects V2 Data Engine Info
     ...       influxdb database.
     ...    7. Verify longhorn_disk_block_count and longhorn_volume_data_engine_v2_count
     ...       equals the number of v2 volumes created.
+    [Teardown]    Uninstall upgrade responder stack and cleanup test resources
     IF    '${DATA_ENGINE}' == 'v1'
         Skip    Test only validate on v2 data engine
     END
