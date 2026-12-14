@@ -263,11 +263,11 @@ Test Concurrent Job Limit For Snapshot Purge
     And Create volume 0    dataEngine=v1
     And Attach volume 0
     And Wait for volume 0 healthy
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
     And Create snapshot 0 of volume 0
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
     And Create snapshot 1 of volume 0
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
     And Create snapshot 2 of volume 0
 
     When Delete snapshot 1 of volume 0
