@@ -125,6 +125,25 @@ Test System Backup Recurring Job When volume-backup-policy is if-not-present
     And Wait for volume 0 attached
     And Wait for volume 1 detached
 
+Test System Backup Recurring Job Does Not Leak Probe Snapshots
+    [Tags]    system-backup-recurring-job
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/14247
+    ...    Verify the if-not-present system backup does not leave a probe snapshot behind
+    ...    when the volume backup is already up to date.
+    Given Create volume 0 with    size=1Gi    numberOfReplicas=1    dataEngine=${DATA_ENGINE}
+    And Attach volume 0
+    And Wait for volume 0 healthy
+    And Write 100 Mi data to volume 0
+
+    When Create system-backup recurringjob 0
+    ...    parameters={"volume-backup-policy":"if-not-present"}
+    ...    cron=*/2 * * * *
+    ...    retain=2
+    And Wait for recurringjob 0 to have 2 systembackups in Ready state
+
+    Then Verify volume 0 has 1 backups
+    And Wait for volume 0 to have 1 active snapshots with prefix system-backup-
+
 Recurring Job Pod Should Not Crash
     [Documentation]
     ...    Ensures that the recurring job pod executes successfully without crashing
