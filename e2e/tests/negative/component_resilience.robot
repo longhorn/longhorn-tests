@@ -20,24 +20,6 @@ Resource    ../keywords/network.resource
 Test Setup    Set up test environment
 Test Teardown    Cleanup test resources
 
-*** Keywords ***
-Cleanup Global Manager API Partition Test
-    Run Keyword And Continue On Failure    Remove global manager API partition
-    Cleanup test resources
-
-Delete ${engine_type} instance manager of volume ${volume_id} and wait for recover
-    When Delete ${engine_type} instance manager of volume ${volume_id}
-    And Wait for volume ${volume_id} attached
-    And Wait for volume ${volume_id} healthy
-    And Check volume ${volume_id} data is intact
-
-Delete ${engine_type} instance manager of deployment ${deployment_id} volume and wait for recover
-    When Delete ${engine_type} instance manager of deployment ${deployment_id} volume
-    And Wait for volume of deployment ${deployment_id} attached
-    And Wait for volume of deployment ${deployment_id} healthy
-    And Wait for deployment ${deployment_id} pods stable
-    And Check deployment ${deployment_id} data in file data.txt is intact
-
 *** Test Cases ***
 Test Longhorn Components Recovery
     [Tags]    backing-image
@@ -111,12 +93,18 @@ Test Longhorn Volume Recovery
     Given Create volume 0 with    dataEngine=${DATA_ENGINE}
     And Attach volume 0
     And Wait for volume 0 healthy
-    And Write data to volume 0
-    Then Delete ${DATA_ENGINE} instance manager of volume 0 and wait for recover
+    And Write 2 GB data to volume 0
+    Then Delete ${DATA_ENGINE} instance manager of volume 0
+    And Wait for volume 0 attached
+    And Wait for volume 0 healthy
+    And Check volume 0 data is intact
 
     When Delete volume 0 replica on replica node
     And Wait until volume 0 replica rebuilding started on replica node
-    Then Delete ${DATA_ENGINE} instance manager of volume 0 and wait for recover
+    Then Delete ${DATA_ENGINE} instance manager of volume 0
+    And Wait for volume 0 attached
+    And Wait for volume 0 healthy
+    And Check volume 0 data is intact
 
 Test Longhorn Backing Image Volume Recovery
     [Tags]    backing-image
@@ -140,12 +128,18 @@ Test Longhorn Backing Image Volume Recovery
     And Create volume 0 with    backingImage=bi
     And Attach volume 0
     And Wait for volume 0 healthy
-    And Write data to volume 0
-    Then Delete v1 instance manager of volume 0 and wait for recover
+    And Write 2 GB data to volume 0
+    Then Delete v1 instance manager of volume 0
+    And Wait for volume 0 attached
+    And Wait for volume 0 healthy
+    And Check volume 0 data is intact
 
     When Delete volume 0 replica on replica node
     And Wait until volume 0 replica rebuilding started on replica node
-    Then Delete v1 instance manager of volume 0 and wait for recover
+    Then Delete v1 instance manager of volume 0
+    And Wait for volume 0 attached
+    And Wait for volume 0 healthy
+    And Check volume 0 data is intact
 
     When Delete backing image managers and wait for recreation
     Then Wait backing image managers running
@@ -168,11 +162,19 @@ Test Longhorn Dynamic Provisioned RWX Volume Recovery
     And Create persistentvolumeclaim 0    volume_type=RWX    sc_name=longhorn-test
     And Create deployment 0 with persistentvolumeclaim 0
     And Write 2048 MB data to file data.txt in deployment 0
-    Then Delete ${DATA_ENGINE} instance manager of deployment 0 volume and wait for recover
+    Then Delete ${DATA_ENGINE} instance manager of deployment 0 volume
+    And Wait for volume of deployment 0 attached
+    And Wait for volume of deployment 0 healthy
+    And Wait for deployment 0 pods stable
+    And Check deployment 0 data in file data.txt is intact
 
     When Delete replica of deployment 0 volume on replica node
     And Wait until volume of deployment 0 replica rebuilding started on replica node
-    Then Delete ${DATA_ENGINE} instance manager of deployment 0 volume and wait for recover
+    Then Delete ${DATA_ENGINE} instance manager of deployment 0 volume
+    And Wait for volume of deployment 0 attached
+    And Wait for volume of deployment 0 healthy
+    And Wait for deployment 0 pods stable
+    And Check deployment 0 data in file data.txt is intact
 
     When Delete sharemanager pod of deployment 0
     Then Wait for sharemanager pod of deployment 0 recreation
@@ -196,11 +198,19 @@ Test Longhorn Dynamic Provisioned RWO Volume Recovery
     And Create persistentvolumeclaim 0    volume_type=RWO    sc_name=longhorn-test
     And Create deployment 0 with persistentvolumeclaim 0
     And Write 2048 MB data to file data.txt in deployment 0
-    Then Delete ${DATA_ENGINE} instance manager of deployment 0 volume and wait for recover
+    Then Delete ${DATA_ENGINE} instance manager of deployment 0 volume
+    And Wait for volume of deployment 0 attached
+    And Wait for volume of deployment 0 healthy
+    And Wait for deployment 0 pods stable
+    And Check deployment 0 data in file data.txt is intact
 
     When Delete replica of deployment 0 volume on replica node
     And Wait until volume of deployment 0 replica rebuilding started on replica node
-    Then Delete ${DATA_ENGINE} instance manager of deployment 0 volume and wait for recover
+    Then Delete ${DATA_ENGINE} instance manager of deployment 0 volume
+    And Wait for volume of deployment 0 attached
+    And Wait for volume of deployment 0 healthy
+    And Wait for deployment 0 pods stable
+    And Check deployment 0 data in file data.txt is intact
 
 Test Longhorn Global Manager Leader Failover
     [Tags]    sharemanager
@@ -234,7 +244,11 @@ Test Longhorn Global Manager Leader Failover
     And Write 100 MB data to file data.txt in deployment 1
     Then Check deployment 1 data in file data.txt is intact
 
-    Then Delete ${DATA_ENGINE} instance manager of deployment 0 volume and wait for recover
+    Then Delete ${DATA_ENGINE} instance manager of deployment 0 volume
+    And Wait for volume of deployment 0 attached
+    And Wait for volume of deployment 0 healthy
+    And Wait for deployment 0 pods stable
+    And Check deployment 0 data in file data.txt is intact
     And Wait for Longhorn components all running
 
 Test Longhorn Global Manager API Server Partition
@@ -247,7 +261,9 @@ Test Longhorn Global Manager API Server Partition
     ...    Requires NetworkPolicy enforcement; conntrack runs from the network helper image.
     ...
     ...    Test plan: https://github.com/hookak/longhorn/blob/feat/global-manager-enhancement/enhancements/20260506-global-longhorn-manager.md#test-plan
-    [Teardown]    Cleanup Global Manager API Partition Test
+    [Teardown]    Run Keywords
+    ...    Run Keyword And Continue On Failure    Remove global manager API partition
+    ...    AND    Cleanup test resources
 
     Given Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
     And Create persistentvolumeclaim 0    volume_type=RWO    sc_name=longhorn-test

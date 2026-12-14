@@ -282,7 +282,7 @@ Test Data Locality
     [Documentation]    Test that Longhorn builds a local replica on the engine node
     Given Create single replica volume 0 with replica on node 0    dataLocality=disabled    dataEngine=${DATA_ENGINE}
     When Attach volume 0 to node 1
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
     Then Volume 0 should have 0 running replicas on node 1
 
     When Update volume 0 data locality to best-effort
@@ -331,7 +331,7 @@ Test Unexpected Volume Detachment During Data Locality Maintenance
     And Volume 0 should have 0 running replicas on node 1
     And Volume 0 should have 0 running replicas on node 0
 
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
     And Detach volume 0 from node 2
     And Wait for volume 0 detached
     And Attach volume 0 to node 0

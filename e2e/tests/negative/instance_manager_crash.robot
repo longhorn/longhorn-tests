@@ -67,7 +67,7 @@ Test Instance Manager Crash During Backup Restoration
 
     When Attach volume 0
     And Wait for volume 0 healthy
-    And Write data 0 to volume 0
+    And Write data 0 2048 MB to volume 0
     And Create backup 0 for volume 0
 
     IF    ${encrypted}

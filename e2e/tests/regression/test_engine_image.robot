@@ -25,7 +25,7 @@ Test Replica Rebuilding After Engine Upgrade
     And Create volume 0
     And Attach volume 0
     And Wait for volume 0 healthy
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
     When Upgrade volume 0 engine to compatible engine image
     Then Delete volume 0 replica on node 1
     And Wait until volume 0 replica rebuilding started on node 1

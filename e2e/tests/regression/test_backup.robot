@@ -162,7 +162,7 @@ Test DR Volume Restore Retries When Backupstore Lock Is Held
     And Create volume 0 with    dataEngine=${DATA_ENGINE}
     And Attach volume 0
     And Wait for volume 0 healthy
-    And Write data 0 to volume 0
+    And Write data 0 2048 MB to volume 0
     And Create backup 0 for volume 0
 
     When Create deletion lock in backupstore for volume 0
@@ -707,8 +707,8 @@ Test Volume Detach During Backup Creation
     And Attach volume 1 to node 0
     And Wait for volume 0 healthy
     And Wait for volume 1 healthy
-    And Write data to volume 0
-    And Write data to volume 1
+    And Write 2 GB data to volume 0
+    And Write 2 GB data to volume 1
 
     When Create backup 0 for volume 0    wait=${False}
     And Wait for volume 0 backup to be in progress
