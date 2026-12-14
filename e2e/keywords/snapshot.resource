@@ -150,6 +150,10 @@ Wait for volume ${volume_id} to have ${count} system generated snapshots
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
     wait_for_volume_system_generated_snapshot_count    ${volume_name}    ${count}
 
+Wait for volume ${volume_id} to have ${count} active snapshots with prefix ${prefix}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    wait_for_volume_active_snapshot_count_with_prefix    ${volume_name}    ${prefix}    ${count}
+
 Wait for snapshot ${snapshot_id} of ${workload_kind} ${workload_id} volume ready
     ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
     ${volume_name} =    get_workload_volume_name    ${workload_name}
