@@ -42,7 +42,7 @@ DR Volume Node Reboot During Initial Restoration
     Given Create volume 0 with    dataEngine=${DATA_ENGINE}
     And Attach volume 0
     And Wait for volume 0 healthy
-    And Write data 0 to volume 0
+    And Write data 0 2048 MB to volume 0
     Then Volume 0 backup 0 should be able to create
     FOR    ${i}    IN RANGE    ${LOOP_COUNT}
         Then Create DR volume 1 from backup 0 of volume 0   dataEngine=${DATA_ENGINE}
@@ -78,11 +78,11 @@ DR Volume Node Reboot During Incremental Restoration
     Given Create volume 0 with    dataEngine=${DATA_ENGINE}
     And Attach volume 0
     And Wait for volume 0 healthy
-    And Write data 0 to volume 0
+    And Write data 0 2048 MB to volume 0
     Then Volume 0 backup 0 should be able to create
     Then Create DR volume 1 from backup 0 of volume 0   dataEngine=${DATA_ENGINE}
     And Wait for volume 1 restoration from backup 0 of volume 0 completed
-    Then Write data 1 to volume 0
+    Then Write data 1 2048 MB to volume 0
     And Volume 0 backup 1 should be able to create
     And Wait for volume 1 restoration from backup 1 of volume 0 start
     Then Reboot volume 1 volume node
@@ -324,7 +324,7 @@ Activate Degraded DR Volume With Failed Replica Node
     Given Create volume 0 with    dataEngine=${DATA_ENGINE}
     And Attach volume 0
     And Wait for volume 0 healthy
-    And Write data 0 to volume 0
+    And Write data 0 2048 MB to volume 0
     Then Volume 0 backup 0 should be able to create
     And Create DR volume 1 from backup 0 Of volume 0    dataEngine=${DATA_ENGINE}
     And Wait for volume 1 restoration from backup 0 of volume 0 completed

@@ -47,7 +47,7 @@ Take VM Snapshot On Volume Node While Replica Rebuilding
     Given Create volume 0 with    size=5Gi    numberOfReplicas=3    dataEngine=${DATA_ENGINE}
     And Attach volume 0 to node 0
     And Wait for volume 0 healthy
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
 
     FOR    ${i}    IN RANGE    ${LOOP_COUNT}
         When Delete volume 0 replica on volume node

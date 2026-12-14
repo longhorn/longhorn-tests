@@ -278,7 +278,7 @@ Test V2 Data Engine Selective Activation During Replica Rebuilding
 
     Given Create volume 0 attached to node 0 with 2 replicas excluding node 2    dataEngine=v2
     And Wait for volume 0 healthy
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
 
     When Label node 2 with node.longhorn.io/disable-v2-data-engine=true
     And Delete volume 0 replica on node 0

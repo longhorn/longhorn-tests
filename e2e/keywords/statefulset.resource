@@ -46,7 +46,7 @@ Write ${size} MB data to file ${file_name} in statefulset ${statefulset_id}
 
 Check statefulset ${statefulset_id} works
     ${statefulset_name} =    generate_name_with_suffix    statefulset    ${statefulset_id}
-    write_workload_pod_random_data    ${statefulset_name}    1024    random-data
+    write_workload_pod_random_data    ${statefulset_name}    128    random-data
     check_workload_pod_data_checksum    ${statefulset_name}    random-data
 
 Check statefulset ${statefulset_id} data in file ${file_name} is intact
