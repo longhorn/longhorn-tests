@@ -868,6 +868,9 @@ Test NVMe TCP IO Queue Count
     ...
     ...                Step 1 - Record kernel-default queue count:
     ...                    Read /sys/class/nvme/<ctrl>/queue_count from the volume's instance-manager pod.
+    ...                    Set default-nvme-tcp-nr-io-queues to {"v2":"0"} before the volume is attached
+    ...                    (the setting default is {"v2":"2"} since longhorn/longhorn#14707), then read
+    ...                    /sys/class/nvme/<ctrl>/queue_count from the volume's instance-manager pod.
     ...
     ...                Step 2 - Global setting:
     ...                    Set default-nvme-tcp-nr-io-queues to {"v2":"2"}, detach and reattach the volume,
@@ -899,7 +902,8 @@ Test NVMe TCP IO Queue Count
         Skip    Test only validates on v2 data engine
     END
 
-    Given Create storageclass longhorn-test with    dataEngine=v2
+    Given Setting default-nvme-tcp-nr-io-queues is set to {"v2":"0"}
+    And Create storageclass longhorn-test with    dataEngine=v2
     And Create persistentvolumeclaim 0    volume_type=RWO    sc_name=longhorn-test
     And Create deployment 0 with persistentvolumeclaim 0
     And Wait for volume of deployment 0 healthy
