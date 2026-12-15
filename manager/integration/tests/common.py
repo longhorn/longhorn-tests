@@ -4822,13 +4822,17 @@ def delete_and_wait_pv(api, pv_name):
     wait_delete_pv(api, pv_name)
 
 
-def wait_delete_pv(api, pv_name):
-    for i in range(RETRY_COUNTS):
+def wait_delete_pv(api, pv_name, retry_counts=RETRY_COUNTS_LONG):
+    found = False
+    for i in range(retry_counts):
         found = False
         pvs = api.list_persistent_volume()
         for item in pvs.items:
             if item.metadata.name == pv_name:
-                if item.status.phase == 'Failed':
+                phase = item.status.phase
+                if phase == 'Failed':
+                    print(f"Waiting for PV {pv_name} deletion: phase is "
+                          f"Failed, deleting it again ({i})")
                     try:
                         api.delete_persistent_volume(
                             name=pv_name, body=k8sclient.V1DeleteOptions())
@@ -4836,11 +4840,17 @@ def wait_delete_pv(api, pv_name):
                         assert e.status == 404
                 else:
                     found = True
+                    ts = item.metadata.deletion_timestamp
+                    print(f"Waiting for PV {pv_name} deletion: phase={phase}, "
+                          f"deletionTimestamp={ts}, "
+                          f"finalizers={item.metadata.finalizers} ({i})")
                     break
         if not found:
+            print(f"PV {pv_name} deleted after {i} retries")
             break
         time.sleep(RETRY_INTERVAL)
-    assert not found
+    assert not found, \
+        f"Timed out waiting for PV {pv_name} to be deleted"
 
 
 def wait_volume_kubernetes_status(client, volume_name, expect_ks):
