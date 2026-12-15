@@ -9,7 +9,7 @@ RUN if [ "$TARGETPLATFORM" != "linux/amd64" ] && [ "$TARGETPLATFORM" != "linux/a
     fi
 ENV ARCH ${TARGETPLATFORM#linux/}
 
-ARG KUBECTL_VERSION=v1.30.0
+ARG KUBECTL_VERSION=v1.37.4
 ARG YQ_VERSION=v4.24.2
 ARG TERRAFORM_VERSION=1.3.5
 
@@ -17,7 +17,7 @@ RUN zypper ref -f
 RUN zypper in -y vim-small nfs-client xfsprogs e2fsprogs util-linux-systemd gcc python311-devel gawk java-21-openjdk tar awk gzip wget unzip nvme-cli && \
     rm -rf /var/cache/zypp/*
 
-RUN curl -sO https://storage.googleapis.com/kubernetes-release/release/$KUBECTL_VERSION/bin/linux/${ARCH}/kubectl && \
+RUN curl -sLO https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/${ARCH}/kubectl && \
     mv kubectl /usr/local/bin/kubectl && \
     chmod +x /usr/local/bin/kubectl && \
     curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 && \
