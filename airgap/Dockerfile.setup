@@ -1,6 +1,6 @@
 FROM golang:1.23-alpine3.19
 
-ARG KUBECTL_VERSION=v1.30.0
+ARG KUBECTL_VERSION=v1.37.4
 
 ARG RKE_VERSION=v1.3.4
 
@@ -12,6 +12,7 @@ ENV WORKSPACE /src/longhorn-tests
 
 WORKDIR $WORKSPACE
 
+<<<<<<< HEAD:airgap/Dockerfile.setup
 # SUSE_Trust_Root.crt stored on Jenkins
 COPY SUSE_Trust_Root.crt /usr/local/share/ca-certificates/SUSE_Trust_Root.crt
 RUN apk update && \
@@ -19,6 +20,9 @@ RUN apk update && \
     update-ca-certificates
 
 RUN wget -q https://storage.googleapis.com/kubernetes-release/release/$KUBECTL_VERSION/bin/linux/amd64/kubectl && \
+=======
+RUN wget -q https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/amd64/kubectl && \
+>>>>>>> 0b6f7e9 (ci: update kubectl binary download path):pipelines/pr_check/Dockerfile.setup
     mv kubectl /usr/local/bin/kubectl && \
     chmod +x /usr/local/bin/kubectl  && \
     wget -q https://github.com/rancher/rke/releases/download/$RKE_VERSION/rke_linux-amd64 && \
