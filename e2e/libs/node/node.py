@@ -133,9 +133,38 @@ class Node:
             time.sleep(self.retry_interval)
         assert added, f"Adding disk {disk} to node {node_name} failed"
 
+    def _disks_already_default(self, node, data_engine, default_block_disk_path):
+        if not node.disks:
+            return False
+        has_default_fs = False
+        has_block = False
+        for disk_name, disk in node.disks.items():
+            is_default_fs = self._is_default_disk_path(disk.path)
+            is_default_block = data_engine == "v2" and disk_name == DEFAULT_BLOCK_DISK_NAME \
+                and disk.path == default_block_disk_path
+            if not (is_default_fs or is_default_block):
+                return False
+            if not disk.allowScheduling or disk.evictionRequested:
+                return False
+            has_default_fs = has_default_fs or is_default_fs
+            has_block = has_block or is_default_block
+        if not has_default_fs:
+            return False
+        if data_engine == "v2" and not has_block:
+            return False
+        return True
+
     def reset_disks(self, node_name, data_engine="v1", default_block_disk_path=None):
         client = get_longhorn_client()
         node = client.by_id_node(node_name)
+
+        # Skip the reset when the node already has exactly the expected disks
+        # (default filesystem disk, plus the default block disk for v2), all
+        # schedulable and not under eviction. Each update_disks call waits for
+        # the disks to become ready, so a no-op reset is expensive.
+        if self._disks_already_default(node, data_engine, default_block_disk_path):
+            logging(f"Node {node_name} disks are already default, skip resetting")
+            return
 
         disks = {}
         # copy Longhorn RestObject into a normal Python dict
@@ -211,15 +240,21 @@ class Node:
             tags = []
         node = get_longhorn_client().by_id_node(node_name)
         disk_found = False
+        changed = False
         for name, disk in iter(node.disks.items()):
             if disk_name is None or name == disk_name or disk.path == disk_name:
                 logging(f"Setting tags {tags} to node {node_name} disk {name}")
+                if sorted(disk.tags or []) != sorted(tags):
+                    changed = True
                 disk.tags = list(tags)
                 disk_found = True
                 if disk_name is not None:
                     break
         if disk_name is not None:
             assert disk_found, f"Disk {disk_name} not found on node {node_name}: {list(node.disks.keys())}"
+        if not changed:
+            # tags are already as requested, skip the slow disk update
+            return
         self.update_disks(node_name, node.disks)
 
     def set_node_disks_tags(self, node_name, tags=None):
@@ -364,6 +399,9 @@ class Node:
             logging(f"Setting tags {tags} to node {node_name} .. ({i})")
             try:
                 node = get_longhorn_client().by_id_node(node_name)
+                if sorted(node.tags or []) == sorted(tags) and node.allowScheduling:
+                    # already as requested, nothing to update
+                    return
                 get_longhorn_client().update(node, tags=list(tags))
                 self.set_node_scheduling(node_name)
                 return
@@ -535,6 +573,10 @@ class Node:
     def list_disks_by_node_name(self, node_name):
         node = get_longhorn_client().by_id_node(node_name)
         return [key for key in node["disks"].keys()]
+
+    def get_disks_by_node_name(self, node_name):
+        node = get_longhorn_client().by_id_node(node_name)
+        return dict(node["disks"].items())
 
     def wait_for_node_down(self, node_name):
         for i in range(self.retry_count):
