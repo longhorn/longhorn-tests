@@ -35,6 +35,13 @@ Create pod ${pod_id} using persistentvolumeclaim ${claim_id}
     ${claim_name} =    generate_name_with_suffix    claim    ${claim_id}
     create_pod    ${pod_name}    ${claim_name}    &{config}
 
+Create pod ${pod_id} using persistentvolumeclaim ${claim_id} on node ${node_id}
+    [Arguments]    &{config}
+    ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
+    ${claim_name} =    generate_name_with_suffix    claim    ${claim_id}
+    ${node_name} =    get_node_by_index    ${node_id}
+    create_pod    ${pod_name}    ${claim_name}    node_name=${node_name}    &{config}
+
 Assert block device size in pod ${pod_id} is ${size}
     ${expected_bytes} =    convert_size_to_bytes    ${size}    to_str=True
     ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
