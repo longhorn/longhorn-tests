@@ -11,9 +11,11 @@ class Rest(Base):
     def __init__(self):
         self.retry_count, self.retry_interval = get_retry_count_and_interval()
 
-    def create(self, backup_name, backup_policy):
+    def create(self, backup_name, backup_policy, wait=True):
         logging(f"Creating system backup {backup_name}")
         get_longhorn_client().create_system_backup(Name=backup_name, VolumeBackupPolicy=backup_policy)
+        if not wait:
+            return
         ready = False
         for i in range(self.retry_count):
             logging(f"Waiting for system backup {backup_name} to be ready ... ({i})")
@@ -27,10 +29,16 @@ class Rest(Base):
             time.sleep(self.retry_interval)
         assert ready, f"Waiting for system backup {backup_name} to be ready failed: {system_backup}"
 
-    def restore(self, backup_name):
+    def restore(self, backup_name, wait=True):
         restore_name = generate_name_random("system-restore-")
         logging(f"Creating system restore {restore_name} from system backup {backup_name}")
         get_longhorn_client().create_system_restore(Name=restore_name, SystemBackup=backup_name)
+        if wait:
+            self.wait_for_system_restore_completed(restore_name)
+        return restore_name
+
+    def wait_for_system_restore_completed(self, restore_name):
+        system_restore = None
         completed = False
         for i in range(self.retry_count):
             logging(f"Waiting for system restore {restore_name} to be completed ... ({i})")

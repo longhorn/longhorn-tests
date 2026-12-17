@@ -1,7 +1,7 @@
 *** Settings ***
 Documentation    System Backup Test Cases
 
-Test Tags    regression    system_backup
+Test Tags    regression    system-backup
 
 Resource    ../keywords/variables.resource
 Resource    ../keywords/common.resource
@@ -10,9 +10,14 @@ Resource    ../keywords/volume.resource
 Resource    ../keywords/system_backup.resource
 Resource    ../keywords/longhorn.resource
 Resource    ../keywords/backup.resource
+Resource    ../keywords/snapshot.resource
+Resource    ../keywords/secret.resource
 
 Test Setup    Set up test environment
 Test Teardown    Cleanup test resources
+
+*** Variables ***
+${original_registry_secret}    ${NONE}
 
 *** Test Cases ***
 Test System Backup And Restore
@@ -111,3 +116,83 @@ Test System Backup With Snapshot Of Empty Creation Time
 
     ${system_backup_name} =    generate_name_with_suffix    system-backup    0
     Then Wait for system backup ${system_backup_name} ready
+
+Test System Backup Ready After Volume Backup Triggered During Creation
+    [Documentation]    Test system backup reaches Ready when another backup of
+    ...                a volume is triggered while the system backup is still
+    ...                creating volume backups.
+    ...                Issue: https://github.com/longhorn/longhorn/issues/14374
+    ...                On v1.12.1, the system backup stays in CreatingVolumeBackups.
+    FOR    ${i}    IN RANGE    10
+        Create volume ${i} with    dataEngine=${DATA_ENGINE}
+        Attach volume ${i}
+        Wait for volume ${i} healthy
+        # volume 0 has less data so its backup completes before the others
+        IF    ${i} == 0
+            Write 16 Mi data to volume ${i}
+        ELSE
+            Write 256 Mi data to volume ${i}
+        END
+    END
+
+    When Create system backup 0    wait=${False}
+    And Wait for volume 0 backup to be created
+    And Create backup 1 for volume 0
+
+    Then Wait for system backup 0 ready
+
+Test System Backup Ready After Volume Backup Snapshot Deleted During Creation
+    [Documentation]    Test system backup reaches Ready when the snapshot used
+    ...                by the volume backup is deleted while the system backup
+    ...                is still creating volume backups.
+    ...                Issue: https://github.com/longhorn/longhorn/issues/14374
+    ...                On v1.12.1, it logs "Failed to get snapshot" repeatedly.
+    FOR    ${i}    IN RANGE    10
+        Create volume ${i} with    dataEngine=${DATA_ENGINE}
+        Attach volume ${i}
+        Wait for volume ${i} healthy
+        # volume 0 has less data so its backup completes before the others
+        IF    ${i} == 0
+            Write 16 Mi data to volume ${i}
+        ELSE
+            Write 256 Mi data to volume ${i}
+        END
+    END
+
+    When Create system backup 0    wait=${False}
+    And Wait for volume 0 backup to be created
+    ${snapshot_name} =    Get snapshot of volume 0
+    # the extra snapshot moves the snapshot chain away from volume-head,
+    # which allows the system backup snapshot to be deleted
+    And Create snapshot extra of volume 0
+    And Remove snapshot ${snapshot_name} by name from volume 0
+
+    Then Wait for system backup 0 ready
+
+Test System Restore Job Uses Registry Secret
+    [Documentation]    Test SystemRestore propagates the registry-secret setting to the rollout Job's imagePullSecrets.
+    ...
+    ...                Issue: https://github.com/longhorn/longhorn/issues/13968
+    ...
+    ...                Use the existing Longhorn installation and dummy registry credentials.
+    ...                A private registry and actual registry authentication are not required.
+    ...
+    ...                1. Save the original registry-secret setting.
+    ...                2. Create a temporary Docker registry Secret in longhorn-system with dummy credentials.
+    ...                3. Set registry-secret to the temporary Secret name and create a SystemBackup.
+    ...                4. Start a SystemRestore without waiting for completion.
+    ...                5. Verify the corresponding longhorn-system-rollout Job's imagePullSecrets contains the Secret name.
+    ...                6. Wait for the same SystemRestore to complete.
+    ...                7. Restore the original registry-secret setting and clean up test resources, including the Secret.
+    [Teardown]    Run Keywords
+    ...    Run Keyword If    $original_registry_secret is not None
+    ...    Setting registry-secret is set to ${original_registry_secret}
+    ...    AND    Cleanup test resources
+    ${original_registry_secret} =    Get setting registry-secret
+    ${secret_name} =    Create dummy registry secret 0
+
+    When Setting registry-secret is set to ${secret_name}
+    And Create system backup 0
+    ${restore_name} =    Restore system backup 0    wait=${FALSE}
+    Then System restore ${restore_name} rollout job should use registry secret ${secret_name}
+    And Wait for system restore ${restore_name} completed

@@ -25,6 +25,28 @@ Library             ../libs/keywords/engine_keywords.py
 ${LONGHORN_REPO_DIR}    /tmp/longhorn/longhorn
 
 *** Keywords ***
+Convert CPU Quantity To Millicores
+    [Arguments]    ${quantity}
+    ${millicores} =    Evaluate    int(kubernetes.utils.quantity.parse_quantity($quantity) * 1000)    modules=kubernetes.utils.quantity
+    RETURN    ${millicores}
+
+All ${data_engine} instance manager pods should request ${percentage} percent of allocatable CPU
+    ${pods} =    Run command
+    ...    kubectl -n ${LONGHORN_NAMESPACE} get pod -l longhorn.io/component=instance-manager,longhorn.io/data-engine=${data_engine} -o custom-columns=NODE:.spec.nodeName,CPU_REQUEST:.spec.containers[0].resources.requests.cpu --no-headers
+    @{pods} =    Split To Lines    ${pods}
+    Should Not Be Empty    ${pods}
+    FOR    ${pod}    IN    @{pods}
+        @{fields} =    Split String    ${pod}
+        Length Should Be    ${fields}    2
+        ${allocatable_cpu} =    Run command    kubectl get node ${fields}[0] -o jsonpath='{.status.allocatable.cpu}'
+        ${allocatable_millicpu} =    Convert CPU Quantity To Millicores    ${allocatable_cpu}
+        # Longhorn manager computes math.Round(allocatable millicpu * percentage / 100).
+        # Adding 50 before the integer division by 100 rounds half up the same way.
+        ${expected_millicpu} =    Evaluate    ($allocatable_millicpu * int($percentage) + 50) // 100
+        ${request_millicpu} =    Convert CPU Quantity To Millicores    ${fields}[1]
+        Should Be Equal As Integers    ${request_millicpu}    ${expected_millicpu}    CPU request mismatch on node ${fields}[0]
+    END
+
 Wait for longhorn ready
     wait_for_all_instance_manager_running
 
@@ -39,6 +61,31 @@ Wait for all instance manager upgrades completed
 
 Wait for all v2 instance manager upgrades completed
     instancemanager_keywords.wait_for_all_instance_manager_upgrades_completed
+
+Wait for v2 instance manager upgrade to start
+    ${upgrades} =    instancemanager_keywords.wait_for_instance_manager_upgrade_to_start
+    RETURN    ${upgrades}
+
+Wait for v2 instance manager upgrade to start on node ${node_id}
+    [Arguments]    ${timeout}=${None}
+    [Documentation]    ${timeout} is in seconds, the default retry timeout is used if it is not set.
+    ${node_name} =    get_node_by_index    ${node_id}
+    ${upgrades} =    instancemanager_keywords.wait_for_instance_manager_upgrade_to_start    ${node_name}    ${timeout}
+    RETURN    ${upgrades}
+
+Wait for v2 instance manager upgrade on node ${node_id} ${state}
+    [Documentation]    ${state} is the instance manager upgrade state, or "aborted" to check status.abortRequested.
+    ${node_name} =    get_node_by_index    ${node_id}
+    instancemanager_keywords.wait_for_instance_manager_upgrade_state_on_node    ${node_name}    ${state}
+
+Wait for v2 instance manager image to be ${image} on node ${node_id}
+    ${node_name} =    get_node_by_index    ${node_id}
+    instancemanager_keywords.wait_for_v2_instance_manager_image_on_node    ${node_name}    ${image}
+
+Get v2 instance manager image on node ${node_id}
+    ${node_name} =    get_node_by_index    ${node_id}
+    ${image} =    instancemanager_keywords.get_v2_instance_manager_image_on_node    ${node_name}
+    RETURN    ${image}
 
 Wait for all instance managers removed
     wait_for_all_instance_manager_removed
@@ -195,6 +242,12 @@ Check Longhorn node ${type} state on power off node is ${expect_state}
 Check longhorn manager pods not restarted after test start
     ${longhorn_namespace} =    get_longhorn_namespace
     check_pod_not_restart_after_specific_time    ${longhorn_namespace}    app=longhorn-manager    ${test_start_time}
+
+Check CSI pods not restarted after test start
+    ${longhorn_namespace} =    get_longhorn_namespace
+    FOR    ${component}    IN    csi-provisioner    longhorn-csi-plugin    csi-attacher    csi-resizer    csi-snapshotter
+        check_pod_not_restart_after_specific_time    ${longhorn_namespace}    app=${component}    ${test_start_time}
+    END
 
 Check longhorn backing image manager image is ${expected_image}
     check_backing_image_manager_images    ${expected_image}

@@ -5,6 +5,7 @@ Test Tags    regression    setting
 
 Resource    ../keywords/variables.resource
 Resource    ../keywords/common.resource
+Resource    ../keywords/node.resource
 Resource    ../keywords/volume.resource
 Resource    ../keywords/setting.resource
 Resource    ../keywords/deployment.resource
@@ -17,6 +18,7 @@ Resource    ../keywords/storageclass.resource
 Resource    ../keywords/snapshot.resource
 Resource    ../keywords/engine_image.resource
 Resource    ../keywords/k8s.resource
+Resource    ../keywords/metrics.resource
 
 Test Setup    Set up test environment
 Test Teardown    Cleanup test resources
@@ -111,6 +113,28 @@ All engine image daemonset should have liveness probe settings
     END
 
 *** Test Cases ***
+Test Guaranteed Instance Manager CPU Maximum Value
+    [Documentation]    Verify the maximum instance manager CPU reservation for v1, and also for v2 when the selected data engine is v2.
+    ...    Issue: https://github.com/longhorn/longhorn/issues/13641
+    When Setting guaranteed-instance-manager-cpu is set to {"v1":"50","v2":"12"}
+    Then Wait Until Keyword Succeeds    ${RETRY_COUNT}s    ${RETRY_INTERVAL}s
+    ...    All v1 instance manager pods should request 50 percent of allocatable CPU
+    And Set setting guaranteed-instance-manager-cpu to {"v1":"51","v2":"12"} will fail
+
+    IF    '${DATA_ENGINE}' == 'v2'
+        # Wait for v1 instance managers to release their CPU request, otherwise the
+        # recreated v2 instance managers may not be schedulable.
+        When Setting guaranteed-instance-manager-cpu is set to {"v1":"12","v2":"12"}
+        And Wait Until Keyword Succeeds    ${RETRY_COUNT}s    ${RETRY_INTERVAL}s
+        ...    All v1 instance manager pods should request 12 percent of allocatable CPU
+        And Setting guaranteed-instance-manager-cpu is set to {"v1":"12","v2":"50"}
+        And Wait for v2 instance manager pods restarted
+        And Wait for longhorn ready
+        Then Wait Until Keyword Succeeds    ${RETRY_COUNT}s    ${RETRY_INTERVAL}s
+        ...    All v2 instance manager pods should request 50 percent of allocatable CPU
+        And Set setting guaranteed-instance-manager-cpu to {"v1":"12","v2":"51"} will fail
+    END
+
 Test Setting Update With Valid Value
     [Documentation]    Test that valid setting updates are applied correctly.
     [Template]    Update Setting To Valid Value And Verify
@@ -249,7 +273,13 @@ Test Setting Blacklist For Auto Delete Pod
     And Create persistentvolumeclaim 0    volume_type=RWO    sc_name=longhorn-test
     And Create deployment 0 with persistentvolumeclaim 0 and liveness probe
 
-    When Delete ${DATA_ENGINE} instance manager of deployment 0 volume
+    # Retry the instance manager deletion until the deployment pods are restarted by the disruption,
+    # since a single deletion might not make the pods restart reliably.
+    FOR    ${i}    IN RANGE    5
+        When Delete ${DATA_ENGINE} instance manager of deployment 0 volume
+        ${restarted} =    Wait for deployment 0 pods restarted    timeout=60
+        IF    ${restarted}    BREAK
+    END
     And Wait for deployment 0 pod stuck in CrashLoopBackOff
 
     When Setting blacklist-for-auto-delete-pod-when-volume-detached-unexpectedly is set to apps/DaemonSet
@@ -673,3 +703,31 @@ Test Longhorn UI PodDisruptionBudget
     And Uncordon node 1
     And Install Longhorn
     And Wait for longhorn ready
+
+Test Node Status Should Not Be Updated When Unchanged
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/14062
+    ...    1. Set snapshot-data-integrity to {"v1":"fast-check","v2":"fast-check"}.
+    ...    2. Enable the 1-minute cronjob to ensure that lastPeriodicCheckedAt (LAST_CHECK) is updated on all Longhorn nodes.
+    ...    3. Record each node's lastPeriodicCheckedAt and wait until it is newer, or populated if initially missing.
+    ...    4. Set snapshot-data-integrity-cronjob to {"v1":"0 0 1 1 *","v2":"0 0 1 1 *"} to prevent further checks.
+    ...    5. Wait 30 seconds for pending node status updates to settle.
+    ...    6. Record the sum of apiserver_request_total from the API server /metrics endpoint,
+    ...       filtered by group="longhorn.io", resource="nodes", and verb="PUT".
+    ...       Fail if metrics retrieval fails or no matching counter is available.
+    ...    7. Wait 60 seconds, then retrieve the same PUT request count again.
+    ...    8. Verify AFTER - BEFORE <= 3 for v1 or <= 6 for v2 to allow periodic disk health updates.
+    Given Setting snapshot-data-integrity is set to {"v1":"fast-check","v2":"fast-check"}
+    And Setting snapshot-data-integrity-cronjob is set to {"v1":"*/1 * * * *","v2":"*/1 * * * *"}
+    Then Wait for all nodes to have updated periodic snapshot check timestamps
+
+    When Setting snapshot-data-integrity-cronjob is set to {"v1":"0 0 1 1 *","v2":"0 0 1 1 *"}
+    # Wait for pending node status updates to complete before measuring PUT requests.
+    Sleep    30s
+    ${before}=    Get Metrics    apiserver_request_total    {"group": "longhorn.io", "resource": "nodes", "verb": "PUT"}
+    Sleep    60s
+    ${after}=    Get Metrics    apiserver_request_total    {"group": "longhorn.io", "resource": "nodes", "verb": "PUT"}
+    ${delta}=    Evaluate    $after - $before
+    # Periodic disk health checks may trigger legitimate Node status PUT requests every 10 minutes.
+    # Allow up to one PUT per disk in a 3-node cluster (v1: 3 filesystem disks; v2: 3 filesystem + 3 block disks).
+    ${allowed_delta}=    Set Variable If    '${DATA_ENGINE}' == 'v1'    ${3}    ${6}
+    Should Be True    ${delta} <= ${allowed_delta}    Longhorn Node PUT requests exceeded the allowance for periodic disk health updates
