@@ -358,16 +358,23 @@ Prefill volume ${volume_id} with fio
 Write ${size_mb} MB data to volume ${volume_id} at offset ${offset_mb}
     [Documentation]    Write a data range, identified by an explicit offset and
     ...    size in MiB, and record its checksum for later verification.
+    ...    Pass node_id to write on that node with direct I/O, e.g. for a
+    ...    shared block volume attached to multiple nodes.
+    [Arguments]    ${node_id}=${None}
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
-    ${checksum} =    write_volume_data_at_offset    ${volume_name}    ${offset_mb}    ${size_mb}
+    ${node_name} =    get_node_by_index    ${node_id}
+    ${checksum} =    write_volume_data_at_offset    ${volume_name}    ${offset_mb}    ${size_mb}    node_name=${node_name}
     Set To Dictionary    ${volume_checksums}    ${volume_id}-offset-${offset_mb}    ${checksum}
 
 Check ${size_mb} MB data of volume ${volume_id} at offset ${offset_mb} is intact
     [Documentation]    Re-read the data range and compare it against the checksum
     ...    recorded when that range was written to the same volume.
+    ...    Pass node_id to read on that node with direct I/O.
+    [Arguments]    ${node_id}=${None}
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    ${node_name} =    get_node_by_index    ${node_id}
     wait_for_volume_attached    ${volume_name}
-    ${actual_checksum} =    get_volume_checksum_at_offset    ${volume_name}    ${offset_mb}    ${size_mb}
+    ${actual_checksum} =    get_volume_checksum_at_offset    ${volume_name}    ${offset_mb}    ${size_mb}    node_name=${node_name}
     ${expected_checksum} =    Get From Dictionary    ${volume_checksums}    ${volume_id}-offset-${offset_mb}
     Should Be Equal    ${actual_checksum}    ${expected_checksum}
 
@@ -375,11 +382,14 @@ Check ${size_mb} MB data of volume ${volume_id} at offset ${offset_mb} matches v
     [Documentation]    Compare the same data range of two attached volumes by
     ...    reading both and comparing their checksums.  The range is defined by
     ...    an explicit offset and size, both in MiB.
+    ...    Pass node_id to read the first volume on that node with direct I/O.
+    [Arguments]    ${node_id}=${None}
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
     ${other_volume_name} =    generate_name_with_suffix    volume    ${other_volume_id}
+    ${node_name} =    get_node_by_index    ${node_id}
     wait_for_volume_attached    ${volume_name}
     wait_for_volume_attached    ${other_volume_name}
-    ${checksum} =    get_volume_checksum_at_offset    ${volume_name}    ${offset_mb}    ${size_mb}
+    ${checksum} =    get_volume_checksum_at_offset    ${volume_name}    ${offset_mb}    ${size_mb}    node_name=${node_name}
     ${other_checksum} =    get_volume_checksum_at_offset    ${other_volume_name}    ${offset_mb}    ${size_mb}
     Should Be Equal    ${checksum}    ${other_checksum}
 
@@ -389,9 +399,12 @@ Check ${size_mb} MB data of volume ${volume_id} at offset ${offset_mb} matches r
     ...    volume" keyword this does not read the other volume, so it still works
     ...    once that volume has been deleted — e.g. verifying a restored volume
     ...    against the backed up volume it came from.
+    ...    Pass node_id to read on that node with direct I/O.
+    [Arguments]    ${node_id}=${None}
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    ${node_name} =    get_node_by_index    ${node_id}
     wait_for_volume_attached    ${volume_name}
-    ${actual_checksum} =    get_volume_checksum_at_offset    ${volume_name}    ${offset_mb}    ${size_mb}
+    ${actual_checksum} =    get_volume_checksum_at_offset    ${volume_name}    ${offset_mb}    ${size_mb}    node_name=${node_name}
     ${expected_checksum} =    Get From Dictionary    ${volume_checksums}    ${other_volume_id}-offset-${offset_mb}
     Should Be Equal    ${actual_checksum}    ${expected_checksum}
 

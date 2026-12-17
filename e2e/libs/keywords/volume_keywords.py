@@ -64,9 +64,9 @@ class volume_keywords:
         for volume in clone_volumes + source_volumes:
             self.delete_volume(volume['metadata']['name'])
 
-    def create_volume(self, volume_name, size="2Gi", numberOfReplicas=3, frontend="blockdev", migratable=False, dataLocality="disabled", accessMode="RWO", dataEngine="v1", backingImage="", Standby=False, fromBackup="", encrypted=False, nodeSelector=[], diskSelector=[], backupBlockSize="2Mi", rebuildConcurrentSyncLimit=0, snapshotMaxCount=0, replicaAutoBalance="ignored", dataSource="", cloneMode="", retry=True, dataLayout=None, wait=True):
+    def create_volume(self, volume_name, size="2Gi", numberOfReplicas=3, frontend="blockdev", migratable=False, dataLocality="disabled", accessMode="RWO", dataEngine="v1", backingImage="", Standby=False, fromBackup="", encrypted=False, nodeSelector=[], diskSelector=[], backupBlockSize="2Mi", rebuildConcurrentSyncLimit=0, snapshotMaxCount=0, replicaAutoBalance="ignored", dataSource="", cloneMode="", retry=True, dataLayout=None, wait=True, sharedBlock=False):
         logging(f'Creating volume {volume_name}')
-        self.volume.create(volume_name, size, numberOfReplicas, frontend, migratable, dataLocality, accessMode, dataEngine, backingImage, Standby, fromBackup, encrypted, nodeSelector, diskSelector, backupBlockSize, rebuildConcurrentSyncLimit, snapshotMaxCount, replicaAutoBalance, dataSource, cloneMode, retry, dataLayout=dataLayout, wait=wait)
+        self.volume.create(volume_name, size, numberOfReplicas, frontend, migratable, dataLocality, accessMode, dataEngine, backingImage, Standby, fromBackup, encrypted, nodeSelector, diskSelector, backupBlockSize, rebuildConcurrentSyncLimit, snapshotMaxCount, replicaAutoBalance, dataSource, cloneMode, retry, dataLayout=dataLayout, wait=wait, sharedBlock=sharedBlock)
 
 
     def delete_volume(self, volume_name, wait=True):
@@ -183,13 +183,13 @@ class volume_keywords:
         logging(f'Writing {size_in_mb} MB random data to volume {volume_name}')
         return self.volume.write_random_data(volume_name, size_in_mb, data_id)
 
-    def write_volume_data_at_offset(self, volume_name, offset_mb, size_mb):
+    def write_volume_data_at_offset(self, volume_name, offset_mb, size_mb, node_name=None):
         logging(f'Writing {size_mb} MB random data to volume {volume_name} at offset {offset_mb} MB')
-        return self.volume.write_data_at_offset(volume_name, int(size_mb), int(offset_mb))
+        return self.volume.write_data_at_offset(volume_name, int(size_mb), int(offset_mb), node_name=node_name)
 
-    def get_volume_checksum_at_offset(self, volume_name, offset_mb, size_mb):
+    def get_volume_checksum_at_offset(self, volume_name, offset_mb, size_mb, node_name=None):
         logging(f'Getting checksum of {size_mb} MB region of volume {volume_name} at offset {offset_mb} MB')
-        return self.volume.get_checksum_at_offset(volume_name, int(offset_mb), int(size_mb))
+        return self.volume.get_checksum_at_offset(volume_name, int(offset_mb), int(size_mb), node_name=node_name)
 
     def keep_writing_data(self, volume_name, size="256Mi"):
         logging(f'Keep writing data to volume {volume_name} with size {size}')

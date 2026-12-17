@@ -30,7 +30,7 @@ class CRD(Base):
         self.core_api = client.CoreV1Api()
         self.obj_api = client.CustomObjectsApi()
 
-    def create(self, volume_name, size, numberOfReplicas, frontend, migratable, dataLocality, accessMode, dataEngine, backingImage, Standby, fromBackup, encrypted, nodeSelector, diskSelector, backupBlockSize, rebuildConcurrentSyncLimit, snapshotMaxCount, replicaAutoBalance, dataSource="", cloneMode="", retry=True, dataLayout=None, wait=True):
+    def create(self, volume_name, size, numberOfReplicas, frontend, migratable, dataLocality, accessMode, dataEngine, backingImage, Standby, fromBackup, encrypted, nodeSelector, diskSelector, backupBlockSize, rebuildConcurrentSyncLimit, snapshotMaxCount, replicaAutoBalance, dataSource="", cloneMode="", retry=True, dataLayout=None, wait=True, sharedBlock=False):
         longhorn_version = get_longhorn_client().by_id_setting('current-longhorn-version').value
         version_doesnt_support_block_backup_size_setting = ['v1.7', 'v1.8', 'v1.9']
         size = str(convert_size_to_bytes(size))
@@ -75,6 +75,9 @@ class CRD(Base):
 
         if cloneMode:
             body["spec"]["cloneMode"] = cloneMode
+
+        if sharedBlock:
+            body["spec"]["sharedBlock"] = True
 
         if dataLayout:
             layout = dict(dataLayout)
@@ -136,6 +139,8 @@ class CRD(Base):
         assert volume['spec']['encrypted'] == encrypted, f"expect volume encrypted is {encrypted}, but it's {volume['spec']['encrypted']}"
         assert volume['spec']['nodeSelector'] == nodeSelector, f"expect volume nodeSelector is {nodeSelector}, but it's {volume['spec']['nodeSelector']}"
         assert volume['spec']['diskSelector'] == diskSelector, f"expect volume diskSelector is {diskSelector}, but it's {volume['spec']['diskSelector']}"
+        if sharedBlock:
+            assert volume['spec'].get('sharedBlock') is True, f"expect volume sharedBlock is True, but it's {volume['spec'].get('sharedBlock')}"
 
     def delete(self, volume_name, wait):
         try:
@@ -708,15 +713,22 @@ class CRD(Base):
         self.set_last_data_checksum(volume_name, checksum)
         return checksum
 
-    def write_data_at_offset(self, volume_name, size_mb, offset_mb):
-        """Write random data at offset_mb, store checksum and position for later verification."""
+    def write_data_at_offset(self, volume_name, size_mb, offset_mb, node_name=None):
+        """Write random data at offset_mb, store checksum and position for later verification.
+
+        If node_name is given, the data is written on that node with direct I/O
+        instead of the node in spec.nodeID, so that the data is not served from
+        or left in the page cache of a node sharing the volume with other nodes.
+        """
         self.wait_for_volume_state(volume_name, "attached")
 
-        for i in range(self.retry_count):
-            node_name = self.get(volume_name)["spec"]["nodeID"]
-            if node_name:
-                break
-            time.sleep(self.retry_interval)
+        direct = bool(node_name)
+        if not direct:
+            for i in range(self.retry_count):
+                node_name = self.get(volume_name)["spec"]["nodeID"]
+                if node_name:
+                    break
+                time.sleep(self.retry_interval)
 
         endpoint = self.get_endpoint(volume_name)
 
@@ -735,26 +747,34 @@ class CRD(Base):
             logging(f"Waiting for {endpoint} block device size {dev_size} >= {required_bytes} ({i}) ...")
             time.sleep(self.retry_interval)
 
+        oflag = "oflag=direct" if direct else ""
+        iflag = "iflag=direct" if direct else ""
         cmd = [
             "sh", "-c",
-            f"dd if=/dev/urandom of={endpoint} bs=1M seek={offset_mb} count={size_mb} status=none; "
+            f"dd if=/dev/urandom of={endpoint} bs=1M seek={offset_mb} count={size_mb} {oflag} status=none; "
             f"sync {endpoint} 2>/dev/null; "
-            f"dd if={endpoint} bs=1M skip={offset_mb} count={size_mb} 2>/dev/null | md5sum | awk '{{print $1}}' | tr -d ' \n'"
+            f"dd if={endpoint} bs=1M skip={offset_mb} count={size_mb} {iflag} 2>/dev/null | md5sum | awk '{{print $1}}' | tr -d ' \n'"
         ]
         checksum = NodeExec(node_name).issue_cmd(cmd)
         logging(f"Wrote volume {volume_name} data at offset {offset_mb}MB, checksum = {checksum}")
         return checksum
 
-    def get_checksum_at_offset(self, volume_name, offset_mb, size_mb):
+    def get_checksum_at_offset(self, volume_name, offset_mb, size_mb, node_name=None):
         """Return the checksum of the region at the given offset.
+
+        If node_name is given, the data is read on that node with direct I/O
+        instead of the node in spec.nodeID.
 
         The caller must make sure the volume is attached before calling this.
         """
-        node_name = self.get(volume_name)["spec"]["nodeID"]
+        direct = bool(node_name)
+        if not node_name:
+            node_name = self.get(volume_name)["spec"]["nodeID"]
         assert node_name, \
             f"Volume {volume_name} has no spec.nodeID; it must be attached before reading"
         endpoint = self.get_endpoint(volume_name)
-        cmd = f"dd if={endpoint} bs=1M skip={offset_mb} count={size_mb} 2>/dev/null | md5sum | awk '{{print $1}}' | tr -d ' \n'"
+        iflag = "iflag=direct" if direct else ""
+        cmd = f"dd if={endpoint} bs=1M skip={offset_mb} count={size_mb} {iflag} 2>/dev/null | md5sum | awk '{{print $1}}' | tr -d ' \n'"
         checksum = NodeExec(node_name).issue_cmd(["sh", "-c", cmd])
         logging(f"Volume {volume_name} checksum at offset {offset_mb}MB (size {size_mb}MB) = {checksum}")
         return checksum

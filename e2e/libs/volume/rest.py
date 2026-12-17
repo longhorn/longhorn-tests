@@ -151,10 +151,10 @@ class Rest(Base):
     def write_random_data(self, volume_name, size, data_id):
         return NotImplemented
 
-    def write_data_at_offset(self, volume_name, size_mb, offset_mb):
+    def write_data_at_offset(self, volume_name, size_mb, offset_mb, node_name=None):
         return NotImplemented
 
-    def get_checksum_at_offset(self, volume_name, offset_mb, size_mb):
+    def get_checksum_at_offset(self, volume_name, offset_mb, size_mb, node_name=None):
         return NotImplemented
 
     def prefill_with_fio(self, volume_name, size):
