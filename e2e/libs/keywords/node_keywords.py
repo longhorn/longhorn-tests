@@ -151,10 +151,14 @@ class node_keywords:
     def reset_disk_eviction_and_scheduling(self):
         nodes = self.node.list_node_names_by_role("worker")
         for node_name in nodes:
-            disks = self.node.list_disks_by_node_name(node_name)
-            for disk_name in disks:
-                self.node.set_disk_eviction_requested(node_name, disk_name, evictionRequested=False)
-                self.node.set_disk_scheduling(node_name, disk_name, allowScheduling=True)
+            disks = self.node.get_disks_by_node_name(node_name)
+            for disk_name, disk in disks.items():
+                # only touch disks that differ from the default state, each
+                # update waits for the disks to be ready
+                if disk.evictionRequested:
+                    self.node.set_disk_eviction_requested(node_name, disk_name, evictionRequested=False)
+                if not disk.allowScheduling:
+                    self.node.set_disk_scheduling(node_name, disk_name, allowScheduling=True)
 
     def reset_node_scheduling(self):
         nodes = self.node.list_node_names_by_role("worker")
