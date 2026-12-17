@@ -10,6 +10,7 @@ Resource    ../keywords/recurringjob.resource
 Resource    ../keywords/replica.resource
 Resource    ../keywords/volume.resource
 Resource    ../keywords/deployment.resource
+Resource    ../keywords/workload.resource
 Resource    ../keywords/storageclass.resource
 Resource    ../keywords/persistentvolumeclaim.resource
 Resource    ../keywords/snapshot.resource
@@ -315,3 +316,77 @@ Test Snapshot Not Deleted While Referenced By An In-Progress Backup During Recur
         ${backup_name} =    Run command
         ...    kubectl get backups -n longhorn-system -l backup-volume\=vol-0 --sort-by=.metadata.creationTimestamp -o jsonpath='{.items[-1].metadata.name}'
     END
+
+Test Snapshot Cleanup Recurring Job With Detached Volume
+    [Tags]    snapshot-purge
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/14700
+    ...    1. Set allow-recurring-job-while-volume-detached to true.
+    ...    2. Create volumes A and B with workloads. Write data for each volume,
+    ...    trigger a replica rebuilding to create a system-created snapshot,
+    ...    and create a user-created snapshot after it.
+    ...    3. Keep volume A attached and detach volume B.
+    ...    4. Create snapshot-cleanup recurring jobs and assign them to volumes A and B.
+    ...    5. The recurring job pods should complete without error.
+    ...    6. The system-created snapshot of volume A is cleaned up, and that of volume B is not.
+
+    Given Setting auto-cleanup-system-generated-snapshot is set to false
+    And Setting allow-recurring-job-while-volume-detached is set to true
+    And Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
+    FOR    ${i}    IN RANGE    2
+        And Create persistentvolumeclaim ${i}    sc_name=longhorn-test
+        And Create deployment ${i} with persistentvolumeclaim ${i}
+        And Wait for volume of deployment ${i} healthy
+        And Write 256 MB data to file testfile in deployment ${i}
+        # create a system-created snapshot by triggering replica rebuilding
+        And Delete replica of deployment ${i} volume on replica node
+    END
+    FOR    ${i}    IN RANGE    2
+        And Wait for volume of deployment ${i} healthy
+        And Wait for deployment ${i} volume to have 1 system generated snapshots
+        # same as test_recurring_job_snapshot_cleanup in pytest: the system-created snapshot
+        # is cleaned up by the job when there is a user-created snapshot after it
+        And Create snapshot 0 for deployment ${i} volume
+        And Wait for deployment ${i} volume to have 1 system generated snapshots
+    END
+    And Scale deployment 1 to 0
+    And Wait for volume of deployment 1 detached
+
+    When Create recurringjob with task snapshot-cleanup for deployment 0 volume
+    And Create recurringjob with task snapshot-cleanup for deployment 1 volume
+
+    Then Wait for recurringjob snapshot-cleanup of deployment 0 volume to finish without error
+    And Wait for recurringjob snapshot-cleanup of deployment 1 volume to finish without error
+    And Wait for deployment 0 volume to have 0 system generated snapshots
+    And Wait for deployment 1 volume to have 1 system generated snapshots
+    And Wait for volume of deployment 1 detached
+
+Test Filesystem Trim Recurring Job With Detached Volume
+    [Tags]    filesystem-trim
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/14700
+    ...    1. Set allow-recurring-job-while-volume-detached to true.
+    ...    2. Create volumes A and B with workloads. Write data and then delete the data for each volume.
+    ...    3. Keep volume A attached and detach volume B.
+    ...    4. Create filesystem-trim recurring jobs and assign them to volumes A and B.
+    ...    5. The recurring job pods should complete without error.
+    ...    6. Volume A is trimmed and its actual size is reduced, and volume B is not trimmed.
+    Given Setting allow-recurring-job-while-volume-detached is set to true
+    And Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
+    FOR    ${i}    IN RANGE    2
+        And Create persistentvolumeclaim ${i}    sc_name=longhorn-test
+        And Create deployment ${i} with persistentvolumeclaim ${i}
+        And Wait for volume of deployment ${i} healthy
+        And Write 256 MB data to file testfile in deployment ${i}
+        And Volume of deployment ${i} actual size should be greater than 256Mi
+        And Run commands in deployment ${i}    commands=rm -rf /data/testfile && sync
+    END
+    And Scale deployment 1 to 0
+    And Wait for volume of deployment 1 detached
+
+    When Create recurringjob with task filesystem-trim for deployment 0 volume
+    And Create recurringjob with task filesystem-trim for deployment 1 volume
+
+    Then Wait for recurringjob filesystem-trim of deployment 0 volume to finish without error
+    And Wait for recurringjob filesystem-trim of deployment 1 volume to finish without error
+    And Volume of deployment 0 actual size should be less than 256Mi
+    And Volume of deployment 1 actual size should be greater than 256Mi
+    And Wait for volume of deployment 1 detached
