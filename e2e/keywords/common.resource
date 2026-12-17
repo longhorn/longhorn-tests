@@ -157,6 +157,7 @@ Set up test environment
     start_node_monitoring
     IF     "${DATA_ENGINE}" == "v2"
         Enable v2 data engine and add block disks
+        reset_settings    data_engine=v2
     END
 
 Cleanup test resources
