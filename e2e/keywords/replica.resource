@@ -8,6 +8,14 @@ Library             ../libs/keywords/node_keywords.py
 Library             ../libs/keywords/workload_keywords.py
 
 *** Keywords ***
+Mark replica ${replica_name} failed
+    mark_replica_failed    ${replica_name}
+
+Volume ${volume_id} should have exactly RW replicas
+    [Arguments]    @{replica_names}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    Wait Until Keyword Succeeds    120s    1s    check_volume_rw_replicas    ${volume_name}    @{replica_names}
+
 Volume ${volume_id} replica ${setting_name} should be ${setting_value}
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
     validate_replica_setting    ${volume_name}    ${setting_name}    ${setting_value}
@@ -74,3 +82,15 @@ Permanently crash volume ${volume_id} replica on node ${node_id}
     Set Test Variable    ${crashed_replica_node}    ${node_name}
     Set Test Variable    ${crashed_replica_dir}    ${replica_dir}
     permanently_crash_replica    ${node_name}    ${original_replica_name}    ${DATA_ENGINE}
+
+Get volume ${volume_id} replica IP on node ${node_id}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    ${node_name} =    get_node_by_index    ${node_id}
+    ${replica_ip} =    get_volume_replica_ip    ${volume_name}    ${node_name}
+    RETURN    ${replica_ip}
+
+Get volume ${volume_id} replica port on node ${node_id}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    ${node_name} =    get_node_by_index    ${node_id}
+    ${replica_port} =    get_volume_replica_port    ${volume_name}    ${node_name}
+    RETURN    ${replica_port}
