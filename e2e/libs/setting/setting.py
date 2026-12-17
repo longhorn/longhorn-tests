@@ -2,6 +2,9 @@ import os
 import time
 import json
 
+from kubernetes import client as k8s_client
+from kubernetes.client.rest import ApiException
+
 from utility.utility import get_longhorn_client
 from utility.utility import get_retry_count_and_interval
 from utility.utility import logging
@@ -12,6 +15,10 @@ import utility.constant as constant
 
 
 class Setting:
+
+    CR_GROUP = "longhorn.io"
+    CR_VERSION = "v1beta2"
+    CR_PLURAL = "settings"
 
     SETTING_BACKUP_TARGET = "backup-target"
     SETTING_BACKUP_TARGET_CREDENTIAL_SECRET = "backup-target-credential-secret"
@@ -74,6 +81,11 @@ class Setting:
         return res
 
     def reset_settings(self, data_engine="v1"):
+        # Node group overrides live in the Setting CR, not in the value the
+        # Longhorn API resets below, so drop them first. Otherwise a stale
+        # override would keep applying node-specific values after the test.
+        self.clear_all_setting_node_group_overrides()
+
         client = get_longhorn_client()
         for setting in client.list_setting():
             setting_name = setting.name
@@ -140,3 +152,124 @@ class Setting:
                     except Exception as e:
                         logging(f"Failed to reset {setting_name} to {setting_default_value}: {e}")
                     time.sleep(self.retry_interval)
+
+    def _get_setting_cr(self, key):
+        api = k8s_client.CustomObjectsApi()
+        return api.get_namespaced_custom_object(
+            group=self.CR_GROUP,
+            version=self.CR_VERSION,
+            namespace=constant.LONGHORN_NAMESPACE,
+            plural=self.CR_PLURAL,
+            name=key,
+        )
+
+    def _patch_setting_cr(self, key, body):
+        """Merge-patch the Setting CR through the Kubernetes API.
+
+        Unlike the kubectl based _update_setting, this raises the raw
+        ApiException (e.g. the webhook denial) so callers can assert on it.
+        """
+        api = k8s_client.CustomObjectsApi()
+        logging(f"Patching setting {key} with {json.dumps(body)}")
+        return api.patch_namespaced_custom_object(
+            group=self.CR_GROUP,
+            version=self.CR_VERSION,
+            namespace=constant.LONGHORN_NAMESPACE,
+            plural=self.CR_PLURAL,
+            name=key,
+            body=body,
+        )
+
+    def update_setting_with_node_group_overrides(self, key, value, overrides):
+        """Set value and nodeGroupOverrides of a setting in one patch.
+
+        value may be None to keep the current value. overrides is a dict of
+        group name to override value; None or an empty dict removes the
+        nodeGroupOverrides field.
+        """
+        body = {}
+        if value is not None:
+            body["value"] = value
+        if overrides:
+            body["nodeGroupOverrides"] = dict(overrides)
+        else:
+            body["nodeGroupOverrides"] = None
+        self._patch_setting_cr(key, body)
+
+        cr = self._get_setting_cr(key)
+        if value is not None:
+            assert self._is_same_setting_value(cr.get("value"), value), \
+                f"Failed to update setting {key} value to {value}, current CR is {cr}"
+        current_overrides = cr.get("nodeGroupOverrides") or {}
+        expected_overrides = overrides or {}
+        assert current_overrides.keys() == expected_overrides.keys() and all(
+            self._is_same_setting_value(current_overrides[group], expected_overrides[group])
+            for group in expected_overrides), \
+            f"Failed to update setting {key} node group overrides to {overrides}, current CR is {cr}"
+
+    @staticmethod
+    def _is_same_setting_value(actual, expected):
+        # The webhook mutator normalizes JSON values (compact form, sorted
+        # keys), so compare JSON objects structurally and fall back to a
+        # plain string comparison for everything else.
+        if actual == expected:
+            return True
+        try:
+            return is_json_object(actual) == is_json_object(expected)
+        except (ValueError, TypeError):
+            return False
+
+    def set_setting_node_group_override(self, key, group, override, value=None):
+        overrides = self.get_setting_node_group_overrides(key)
+        overrides[group] = override
+        self.update_setting_with_node_group_overrides(key, value, overrides)
+
+    def clear_setting_node_group_overrides(self, key):
+        logging(f"Clearing node group overrides of setting {key}")
+        self.update_setting_with_node_group_overrides(key, None, None)
+
+    def get_setting_node_group_overrides(self, key):
+        overrides = self._get_setting_cr(key).get("nodeGroupOverrides") or {}
+        logging(f"Getting setting {key} node group overrides {overrides}")
+        return dict(overrides)
+
+    def clear_all_setting_node_group_overrides(self):
+        api = k8s_client.CustomObjectsApi()
+        try:
+            settings = api.list_namespaced_custom_object(
+                group=self.CR_GROUP,
+                version=self.CR_VERSION,
+                namespace=constant.LONGHORN_NAMESPACE,
+                plural=self.CR_PLURAL,
+            ).get("items", [])
+        except ApiException as e:
+            logging(f"Failed to list settings to clear node group overrides: {e}")
+            return
+
+        for setting in settings:
+            if not setting.get("nodeGroupOverrides"):
+                continue
+            name = setting["metadata"]["name"]
+            for i in range(self.retry_count):
+                logging(f"Try to clear node group overrides of setting {name} ... ({i})")
+                try:
+                    self._patch_setting_cr(name, {"nodeGroupOverrides": None})
+                    break
+                except Exception as e:
+                    logging(f"Failed to clear node group overrides of setting {name}: {e}")
+                time.sleep(self.retry_interval)
+
+    def is_setting_applied(self, key):
+        cr = self._get_setting_cr(key)
+        return bool((cr.get("status") or {}).get("applied", False))
+
+    def wait_for_setting_applied(self, key):
+        for i in range(self.retry_count):
+            logging(f"Waiting for setting {key} to be applied ... ({i})")
+            try:
+                if self.is_setting_applied(key):
+                    return
+            except Exception as e:
+                logging(f"Failed to get setting {key} applied status: {e}")
+            time.sleep(self.retry_interval)
+        assert False, f"Setting {key} is not applied after {self.retry_count} retries"
