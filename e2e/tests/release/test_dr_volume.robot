@@ -1,7 +1,7 @@
 *** Settings ***
 Documentation    Test DR volume
 
-Test Tags    manual    negative    dr-volume    backup
+Test Tags    release    negative    dr-volume    backup
 
 Resource    ../keywords/variables.resource
 Resource    ../keywords/common.resource
@@ -252,7 +252,7 @@ Test DR Volume Live Upgrade And Rebuild
     And Check pod 2 works
 
 Test DR Volume Incremental Restore After Source Volume Expansion
-    [Tags]    manual    negative    dr-volume    expansion
+    [Tags]    release    negative    dr-volume    expansion
     [Documentation]    - Test DR Volume Incremental Restore After Source Volume Expansion
     ...                Related Issue:
     ...                https://github.com/longhorn/longhorn/issues/11767
