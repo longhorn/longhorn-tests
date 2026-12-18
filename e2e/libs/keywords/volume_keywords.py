@@ -3,6 +3,7 @@ import time
 
 from engine import Engine
 from enginefrontend import EngineFrontend
+from event.event import get_events
 from node import Node
 from node.utility import check_replica_locality
 
@@ -749,3 +750,51 @@ class volume_keywords:
 
     def enable_volume_frontend(self, volume_name):
         self.volume.enable_volume_frontend(volume_name)
+
+    def wait_for_volume_events(self, volume_name, min_count, reason, kind=None):
+        # Events are cleaned up at test teardown. Match the exact (kind, name) of the
+        # volume and its engine/enginefrontend CRs instead of a name prefix, so another
+        # volume such as <volume>-backup is never counted.
+        involved_names = {
+            "Volume": lambda: [volume_name],
+            "Engine": lambda: [e['metadata']['name'] for e in self.engine.get_engines(volume_name)],
+            "EngineFrontend": lambda: [e['metadata']['name'] for e in self.enginefrontend.get_enginefrontends(volume_name)],
+        }
+        for i in range(self.retry_count):
+            targets = {(k, name) for k in ([kind] if kind else involved_names) for name in involved_names[k]()}
+            events = get_events(field_selector=f"reason={reason}")
+            count = sum(e.get('count', 1) for e in events
+                        if (e.get('involvedObject', {}).get('kind'), e.get('involvedObject', {}).get('name')) in targets)
+            logging(f"Volume {volume_name} has {count} {reason} events (kind={kind}), expecting >= {min_count} ... ({i})")
+            if count >= int(min_count):
+                return
+            time.sleep(self.retry_interval)
+        assert False, f"Volume {volume_name} has fewer than {min_count} {reason} events (kind={kind})"
+
+    def _wait_for_value(self, description, get_value, expected):
+        # Compare as lowercase strings so 1073741824, "1073741824" and True/"true" all match.
+        for i in range(self.retry_count):
+            try:
+                value = get_value()
+                if str(value).lower() == str(expected).lower():
+                    return
+                logging(f"Waiting for {description} to be {expected}, current: {value} ... ({i})")
+            except Exception as e:
+                logging(f"Failed to get {description}: {e} ... ({i})")
+            time.sleep(self.retry_interval)
+        assert False, f"Timed out waiting for {description} to be {expected}"
+
+    def wait_for_volume_engine_current_size(self, volume_name, size_in_bytes):
+        self._wait_for_value(f"volume {volume_name} engine status.currentSize",
+                             lambda: self.engine.get_engine(volume_name)['status']['currentSize'],
+                             size_in_bytes)
+
+    def wait_for_volume_expansion_required(self, volume_name, expected):
+        self._wait_for_value(f"volume {volume_name} status.expansionRequired",
+                             lambda: self.volume.get(volume_name)['status']['expansionRequired'],
+                             expected)
+
+    def wait_for_volume_spec_size(self, volume_name, size_in_bytes):
+        self._wait_for_value(f"volume {volume_name} spec.size",
+                             lambda: self.get_volume_size(volume_name),
+                             size_in_bytes)

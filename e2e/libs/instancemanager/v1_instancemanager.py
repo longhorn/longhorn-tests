@@ -1,4 +1,5 @@
 import re
+import shlex
 import uuid
 import time
 
@@ -26,6 +27,21 @@ class V1_InstanceManager(Base):
 
         ssh_exec(node_name, cmd)
         logging(f"Crashed replica {replica_name} (directory {replica_dir}) on node {node_name}")
+
+    def make_replica_directory_immutable(self, node_name, replica_name):
+        # Non-recursive: only the directory itself is flagged, so existing files
+        # stay readable but no file can be created or removed in it.
+        replica_dir = self.get_replica_directory_name(replica_name)
+        assert replica_dir and replica_dir.strip(), f"Empty directory name for replica {replica_name}"
+        ssh_exec(node_name, shlex.quote(f"sudo chattr +i /var/lib/longhorn/replicas/{replica_dir}"))
+        logging(f"Made replica {replica_name} directory {replica_dir} immutable on node {node_name}")
+        return replica_dir
+
+    def make_replica_directory_mutable(self, node_name, replica_dir):
+        # A directory that no longer exists has nothing left to restore.
+        path = f"/var/lib/longhorn/replicas/{replica_dir}"
+        ssh_exec(node_name, shlex.quote(f"if [ -d {path} ]; then sudo chattr -i {path}; fi"))
+        logging(f"Made replica directory {replica_dir} mutable on node {node_name}")
 
     def create_stale_stopped_engine_process(self, node_name, engine_name):
         # Reproduces the leaked `stopped` v1 engine process record from
