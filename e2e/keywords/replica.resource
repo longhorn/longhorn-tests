@@ -1,11 +1,13 @@
 *** Settings ***
 Documentation       Longhorn replica related keywords
 
+Library             Collections
 Library             ../libs/keywords/common_keywords.py
 Library             ../libs/keywords/replica_keywords.py
 Library             ../libs/keywords/instancemanager_keywords.py
 Library             ../libs/keywords/node_keywords.py
 Library             ../libs/keywords/workload_keywords.py
+Library             ../libs/keywords/volume_keywords.py
 
 *** Keywords ***
 Mark replica ${replica_name} failed
@@ -94,3 +96,25 @@ Get volume ${volume_id} replica port on node ${node_id}
     ${node_name} =    get_node_by_index    ${node_id}
     ${replica_port} =    get_volume_replica_port    ${volume_name}    ${node_name}
     RETURN    ${replica_port}
+
+Inject failures into volume ${volume_id} replicas on nodes
+    [Documentation]    Inject a storage fault into the volume replicas on the nodes.
+    ...    The replicas are resolved first and then failed back to back.
+    ...    v1: make the replica directories immutable, which can be undone by "Restore replica directories".
+    ...    v2: set the replica head lvols to read-only concurrently, which cannot be reverted. Use a disposable volume.
+    [Arguments]    @{node_ids}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    @{node_names} =    Create List
+    @{replica_names} =    Create List
+    FOR    ${node_id}    IN    @{node_ids}
+        ${node_name} =    get_node_by_index    ${node_id}
+        ${replica_name} =    get_replica_name_on_node    ${volume_name}    ${node_name}
+        Append To List    ${node_names}    ${node_name}
+        Append To List    ${replica_names}    ${replica_name}
+    END
+    inject_replica_failures    ${node_names}    ${replica_names}    ${DATA_ENGINE}
+
+Restore replica directories
+    [Documentation]    Only v1 can be restored. Fails if a directory cannot be restored; the
+    ...    failed ones are kept so the teardown can retry.
+    restore_injected_replica_directories
