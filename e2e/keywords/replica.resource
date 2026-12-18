@@ -53,6 +53,13 @@ Wait for ${engine_type} replica ${replica_name} present in instance manager on n
     ${node_name} =    get_node_by_index    ${node_id}
     wait_for_replica_present    ${node_name}    ${replica_name}    ${engine_type}
 
+Assert ${engine_type} replica ${replica_name} remains in instance manager on node ${node_id} for at least ${period} seconds
+    ${node_name} =    get_node_by_index    ${node_id}
+    FOR    ${i}    IN RANGE    ${period}
+        wait_for_replica_present    ${node_name}    ${replica_name}    ${engine_type}
+        Sleep    1
+    END
+
 Assert replica file size of ${resource_kind} ${resource_id} is ${expected_size}
     ${expected_bytes} =    convert_size_to_bytes    ${expected_size}    to_str=True
     ${resource_name}=    generate_name_with_suffix    ${resource_kind}    ${resource_id}

@@ -135,6 +135,43 @@ Test Orphaned Replica Cleanup After Node Power Cycle
     Then Cleanup orphans
     And Wait for ${DATA_ENGINE} replica ${replica_name} deleted from instance manager on node 2
 
+Test Orphaned Replica Is Kept After Node Power Cycle
+    [Documentation]    Test that Longhorn does not remove an orphaned replica by itself after a node power cycle
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/14539
+    ...
+    ...    1. Create a volume with 3 replicas and attach it to node 0
+    ...    2. Record the replica name on node 2
+    ...    3. Power down node 2
+    ...    4. Delete the node 2 replica CR
+    ...    5. Power up node 2
+    ...    6. An orphan resource will be created
+    ...    7. The orphan resource stays for 60 seconds and is not created again
+    ...       (the orphan-resource-auto-deletion setting is empty)
+    ...    8. The orphaned replica data stays on node 2 for 60 seconds
+    ...       For v1, verify it's on the host /var/lib/longhorn/replicas folder on node 2
+    ...       For v2, verify it's in the lvol list on node 2
+    ...    9. Delete the orphan resource
+    ...    10. Check the replica data is deleted on the host or in the spdk
+    Given Create volume 0 with    dataEngine=${DATA_ENGINE}
+    And Attach volume 0 to node 0
+    And Wait for volume 0 healthy
+    ${replica_name} =    Get volume 0 replica name on node 2
+    And Wait for ${DATA_ENGINE} replica ${replica_name} present in instance manager on node 2
+
+    When Power off node 2
+    And Delete replica ${replica_name}
+    And Power on node 2
+    And Wait for orphan count to be 1
+    ${data_name} =    Get data name of orphaned replica
+
+    Then Assert orphans remain unchanged for at least 60 seconds
+    And Assert ${DATA_ENGINE} replica ${data_name} remains in instance manager on node 2 for at least 60 seconds
+
+    When Cleanup orphans
+    Then Wait for orphan count to be 0
+    And Wait for ${DATA_ENGINE} replica ${data_name} deleted from instance manager on node 2
+
 Test Orphaned Replica Creation And Deletion
     [Documentation]
     ...    Verify that manually creating an orphaned replica is detected as an
