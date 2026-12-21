@@ -135,6 +135,54 @@ Test Orphaned Replica Cleanup After Node Power Cycle
     Then Cleanup orphans
     And Wait for ${DATA_ENGINE} replica ${replica_name} deleted from instance manager on node 2
 
+Test Orphaned Replica Is Kept After Node Power Cycle
+    [Documentation]    Test that Longhorn does not remove an orphaned replica by itself after a node power cycle
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/14539
+    ...
+    ...    1. Set the orphan-resource-auto-deletion setting to empty
+    ...    2. Create a volume with 3 replicas
+    ...    3. Attach the volume to node 0
+    ...    4. Wait until the volume is healthy
+    ...    5. Record the name of the replica on node 2
+    ...    6. Wait until the replica data is on node 2
+    ...    7. Record the data name of the replica
+    ...       For v1, it is the replica directory name
+    ...       For v2, it is the replica name
+    ...    8. Power down node 2
+    ...    9. Delete the replica CR of node 2
+    ...    10. Power up node 2
+    ...    11. Wait until the orphan count is 1
+    ...    12. Verify that the orphan has the recorded data name
+    ...    13. Verify that the orphan keeps the same UID for 60 seconds
+    ...    14. Verify that the replica data stays on node 2 for 60 seconds
+    ...        For v1, verify that it is in the host /var/lib/longhorn/replicas folder on node 2
+    ...        For v2, verify that it is in the lvol list on node 2
+    ...    15. Delete the orphan
+    ...    16. Wait until the orphan count is 0
+    ...    17. Verify that Longhorn deletes the replica data from the host or from SPDK
+    Given Setting orphan-resource-auto-deletion is set to ${EMPTY}
+    And Create volume 0 with    dataEngine=${DATA_ENGINE}
+    And Attach volume 0 to node 0
+    And Wait for volume 0 healthy
+    ${replica_name} =    Get volume 0 replica name on node 2
+    And Wait for ${DATA_ENGINE} replica ${replica_name} present in instance manager on node 2
+    ${expected_data_name} =    Get ${DATA_ENGINE} replica ${replica_name} data name
+
+    When Power off node 2
+    And Delete replica ${replica_name}
+    And Power on node 2
+    And Wait for orphan count to be 1
+    ${data_name} =    Get data name of orphaned replica
+    Should Be Equal    ${data_name}    ${expected_data_name}
+
+    Then Assert orphans remain unchanged for at least 60 seconds
+    And Assert ${DATA_ENGINE} replica ${data_name} remains in instance manager on node 2 for at least 60 seconds
+
+    When Cleanup orphans
+    Then Wait for orphan count to be 0
+    And Wait for ${DATA_ENGINE} replica ${data_name} deleted from instance manager on node 2
+
 Test Orphaned Replica Creation And Deletion
     [Documentation]
     ...    Verify that manually creating an orphaned replica is detected as an
