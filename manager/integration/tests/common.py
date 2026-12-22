@@ -239,6 +239,7 @@ SETTING_BACKUP_CONCURRENT_LIMIT = "backup-concurrent-limit"
 SETTING_RESTORE_CONCURRENT_LIMIT = "restore-concurrent-limit"
 SETTING_V1_DATA_ENGINE = "v1-data-engine"
 SETTING_V2_DATA_ENGINE = "v2-data-engine"
+SETTING_LOCAL_DATA_ENGINE = "local-data-engine"
 SETTING_DATA_ENGINE_INTERRUPT_MODE = "data-engine-interrupt-mode-enabled"
 SETTING_ALLOW_EMPTY_NODE_SELECTOR_VOLUME = \
     "allow-empty-node-selector-volume"
@@ -254,10 +255,12 @@ BACKUP_COMPRESSION_METHOD_LZ4 = "lz4"
 BACKUP_COMPRESSION_METHOD_GZIP = "gzip"
 BACKUP_COMPRESSION_METHOD_NONE = "none"
 
-SNAPSHOT_DATA_INTEGRITY_DISABLED = "{\"v1\":\"disabled\",\"v2\":\"disabled\"}"
-SNAPSHOT_DATA_INTEGRITY_ENABLED = "{\"v1\":\"enabled\",\"v2\":\"enabled\"}"
+SNAPSHOT_DATA_INTEGRITY_DISABLED = \
+    "{\"local\":\"disabled\",\"v1\":\"disabled\",\"v2\":\"disabled\"}"
+SNAPSHOT_DATA_INTEGRITY_ENABLED = \
+    "{\"local\":\"enabled\",\"v1\":\"enabled\",\"v2\":\"enabled\"}"
 SNAPSHOT_DATA_INTEGRITY_FAST_CHECK = \
-    "{\"v1\":\"fast-check\",\"v2\":\"fast-check\"}"
+    "{\"local\":\"fast-check\",\"v1\":\"fast-check\",\"v2\":\"fast-check\"}"
 
 CSI_UNKNOWN = 0
 CSI_TRUE = 1
