@@ -101,7 +101,7 @@ resource "rancher2_machine_config_v2" "e2e-machine-config-etcd" {
     {
         "disks": [{
             "imageName": "longhorn-qa/image-69wt4",
-            "size": 8,
+            "size": 16,
             "bootOrder": 1
         }]
     }
@@ -199,6 +199,7 @@ runcmd:
   - echo uio_pci_generic >> /etc/modules-load.d/modules.conf
   - echo vfio_pci >> /etc/modules-load.d/modules.conf
   - echo nvme-tcp >> /etc/modules-load.d/modules.conf
+  - echo ublk_drv >> /etc/modules-load.d/modules.conf
   - echo dm_crypt >> /etc/modules-load.d/modules.conf
   - echo 1024 > /sys/kernel/mm/hugepages/hugepages-2048kB/nr_hugepages
   - echo "vm.nr_hugepages=1024" >> /etc/sysctl.conf
