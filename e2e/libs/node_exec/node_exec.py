@@ -26,7 +26,7 @@ class NodeExec:
             logging(f"Cleaning up pod {self.node_name}")
             delete_pod(self.node_name)
 
-    def issue_cmd(self, cmd, image_name=None):
+    def issue_cmd(self, cmd, image_name=None, keep_pod=False):
 
         self.cleanup()
 
@@ -72,7 +72,11 @@ class NodeExec:
         finally:
             # Don't leave the helper pod behind: it has no controller and
             # would block a non-forced `kubectl drain` of this node.
-            self.cleanup()
+            # Callers that start a background process inside the pod
+            # (e.g. keep writing data) must set keep_pod=True, otherwise
+            # the process is killed together with the pod.
+            if not keep_pod:
+                self.cleanup()
 
     def _needs_fio(self, cmd):
         if isinstance(cmd, list):
