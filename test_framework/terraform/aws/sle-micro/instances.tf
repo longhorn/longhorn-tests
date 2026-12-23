@@ -95,6 +95,16 @@ resource "aws_volume_attachment" "lh_aws_ssd_volume_att" {
   force_detach = true
 }
 
+resource "aws_volume_attachment" "lh_aws_local_engine_volume_att" {
+
+  count = var.extra_local_engine_disk ? 1 : 0
+
+  device_name  = "/dev/xvdi"
+  volume_id    = aws_ebs_volume.lh_aws_local_engine_volume[count.index].id
+  instance_id  = aws_instance.lh_aws_instance_worker[count.index].id
+  force_detach = true
+}
+
 resource "aws_lb_target_group_attachment" "lh_aws_lb_tg_443_attachment" {
 
   depends_on = [

@@ -68,3 +68,8 @@ variable "block_device_size_worker" {
   type        = number
   default     = 40
 }
+
+variable "extra_local_engine_disk" {
+  type    = bool
+  default = false
+}

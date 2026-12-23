@@ -74,3 +74,8 @@ variable "harvester_affinity_nodes" {
   default     = []
   description = "Harvester nodes where VMs can be scheduled (leave empty [] for default unconstrained scheduling)"
 }
+
+variable "extra_local_engine_disk" {
+  type    = bool
+  default = false
+}

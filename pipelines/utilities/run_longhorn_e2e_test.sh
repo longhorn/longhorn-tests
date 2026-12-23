@@ -5,6 +5,13 @@ NFS_BACKUP_STORE='nfs://longhorn-test-nfs-svc.default:/opt/backupstore'
 CIFS_BACKUP_STORE='cifs://longhorn-test-cifs-svc.default/backupstore$cifs-secret'
 AZURITE_BACKUP_STORE='azblob://longhorn-test-azurite@core.windows.net/$azblob-secret'
 
+# the node and the two dedicated disks for the local data engine tests, see terraform_setup.sh
+set_local_engine_env(){
+  LOCAL_ENGINE_NODE=$(cat /tmp/local_engine_node)
+  LOCAL_ENGINE_DISK_PATH=$(sed -n 1p /tmp/local_engine_disk_paths)
+  LOCAL_ENGINE_SECOND_DISK_PATH=$(sed -n 2p /tmp/local_engine_disk_paths)
+}
+
 run_longhorn_test(){
 
   LONGHORN_TESTS_CUSTOM_IMAGE=${LONGHORN_TESTS_CUSTOM_IMAGE:-"longhornio/longhorn-e2e-test:master-head"}
@@ -73,6 +80,14 @@ run_longhorn_test(){
   # for v2 block device path
   yq e -i 'select(.spec.containers[0].env != null).spec.containers[0].env += {"name": "BLOCK_DEV_PATH", "value": "'${BLOCK_DEV_PATH}'"}' "${LONGHORN_TESTS_MANIFEST_FILE_PATH}"
   yq e -i 'select(.spec.containers[0].env != null).spec.containers[0].env += {"name": "RUN_V2_INTERRUPT_MODE", "value": "'${RUN_V2_INTERRUPT_MODE}'"}' "${LONGHORN_TESTS_MANIFEST_FILE_PATH}"
+
+  # for local data engine tests
+  if [[ "${TF_VAR_extra_local_engine_disk}" == true ]]; then
+    set_local_engine_env
+    yq e -i 'select(.spec.containers[0].env != null).spec.containers[0].env += {"name": "LOCAL_ENGINE_NODE", "value": "'${LOCAL_ENGINE_NODE}'"}' "${LONGHORN_TESTS_MANIFEST_FILE_PATH}"
+    yq e -i 'select(.spec.containers[0].env != null).spec.containers[0].env += {"name": "LOCAL_ENGINE_DISK_PATH", "value": "'${LOCAL_ENGINE_DISK_PATH}'"}' "${LONGHORN_TESTS_MANIFEST_FILE_PATH}"
+    yq e -i 'select(.spec.containers[0].env != null).spec.containers[0].env += {"name": "LOCAL_ENGINE_SECOND_DISK_PATH", "value": "'${LOCAL_ENGINE_SECOND_DISK_PATH}'"}' "${LONGHORN_TESTS_MANIFEST_FILE_PATH}"
+  fi
 
   # share instance mapping information between jenkins job agent and test pod for later use, e.g. power on/off nodes.
   if [[ -f /tmp/instance_mapping ]]; then
@@ -219,6 +234,16 @@ select(.kind == "Pod").spec.containers[0].volumeMounts += [{
 
 run_longhorn_test_out_of_cluster(){
 
+  local local_engine_docker_args=()
+  if [[ "${TF_VAR_extra_local_engine_disk}" == true ]]; then
+    set_local_engine_env
+    local_engine_docker_args=(
+      -e LOCAL_ENGINE_NODE="${LOCAL_ENGINE_NODE}"
+      -e LOCAL_ENGINE_DISK_PATH="${LOCAL_ENGINE_DISK_PATH}"
+      -e LOCAL_ENGINE_SECOND_DISK_PATH="${LOCAL_ENGINE_SECOND_DISK_PATH}"
+    )
+  fi
+
   if [[ ${BACKUP_STORE_TYPE} == "s3" ]]; then
     LONGHORN_BACKUPSTORES=${S3_BACKUP_STORE}
   elif [[ $BACKUP_STORE_TYPE = "nfs" ]]; then
@@ -272,6 +297,7 @@ run_longhorn_test_out_of_cluster(){
              -e OS_DISTRO="${DISTRO}"\
              -e BLOCK_DEV_PATH="${BLOCK_DEV_PATH}"\
              -e RUN_V2_INTERRUPT_MODE="${RUN_V2_INTERRUPT_MODE}"\
+             "${local_engine_docker_args[@]}" \
              --mount source="vol-${IMAGE_NAME}",target=/tmp \
              --mount source="vol-${IMAGE_NAME}",target=/root/.ssh \
              "${LONGHORN_TESTS_CUSTOM_IMAGE}" "${ROBOT_COMMAND_ARGS[@]}"
