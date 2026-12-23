@@ -219,6 +219,20 @@ resource "aws_ebs_volume" "lh_aws_ssd_volume" {
   }
 }
 
+resource "aws_ebs_volume" "lh_aws_local_engine_volume" {
+
+  count = var.extra_local_engine_disk ? 1 : 0
+
+  availability_zone = var.aws_availability_zone
+  size              = var.block_device_size_worker
+  type              = "gp3"
+
+  tags = {
+    Name = "lh-aws-local-engine-volume-${count.index}-${random_string.random_suffix.id}"
+    Owner = "longhorn-infra"
+  }
+}
+
 # Create load balancer for rancher
 resource "aws_lb_target_group" "lh_aws_lb_tg_443" {
 

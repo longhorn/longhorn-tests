@@ -24,6 +24,17 @@ if [[ ${LONGHORN_TEST_CLOUDPROVIDER} == "aws" ]]; then
     terraform -chdir=test_framework/terraform/${LONGHORN_TEST_CLOUDPROVIDER}/${DISTRO} output -raw instance_mapping | jq 'map({(.name | split(".")[0]): .id}) | add' | jq -s add > /tmp/instance_mapping
   fi
   terraform -chdir=test_framework/terraform/${LONGHORN_TEST_CLOUDPROVIDER}/${DISTRO} output -raw controlplane_public_ip > /tmp/controlplane_public_ip
+  # the local data engine tests use two dedicated disks of one worker node. Only the node and the EBS volume IDs
+  # are known here: the device paths depend on the instance type (Xen or Nitro) and are resolved on the node by
+  # run_longhorn_e2e_test.sh once the cluster is up.
+  if [[ "${TF_VAR_extra_local_engine_disk}" == true ]]; then
+    terraform -chdir=test_framework/terraform/${LONGHORN_TEST_CLOUDPROVIDER}/${DISTRO} output -raw local_engine_node > /tmp/local_engine_node
+    terraform -chdir=test_framework/terraform/${LONGHORN_TEST_CLOUDPROVIDER}/${DISTRO} output -json local_engine_volume_ids | jq -r '.[]' > /tmp/local_engine_volume_ids
+    if [[ ! -s /tmp/local_engine_node ]] || [[ "$(wc -l < /tmp/local_engine_volume_ids)" -ne 2 ]]; then
+      echo "failed to get the local engine node and its two volumes from terraform"
+      exit 1
+    fi
+  fi
   # the airgap registry is created in the cluster's VPC, so its address is only known after apply
   if [[ "${TF_VAR_airgap}" == true && "${DISTRO}" == "sles" ]]; then
     terraform -chdir=test_framework/terraform/${LONGHORN_TEST_CLOUDPROVIDER}/${DISTRO} output -raw registry_url > test_framework/registry_url
