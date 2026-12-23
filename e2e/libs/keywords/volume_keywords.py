@@ -19,6 +19,7 @@ from utility.utility import pod_exec
 
 from volume import Volume
 from volume.rest import Rest as VolumeRest
+from volume.shard_watcher import ShardFailureWatcher
 from workload.workload import get_workload_volume_name
 
 
@@ -31,6 +32,7 @@ class volume_keywords:
         self.volume = Volume()
         self.replica = Replica()
         self.retry_count, self.retry_interval = get_retry_count_and_interval()
+        self.shard_watchers = {}
 
     def get_volume_mount_path(self, volume_name):
         return self.volume.get_mount_path(volume_name)
@@ -407,6 +409,16 @@ class volume_keywords:
     def wait_for_volume_healthy(self, volume_name):
         logging(f'Waiting for volume {volume_name} to be healthy')
         self.volume.wait_for_volume_healthy(volume_name)
+
+    def start_watching_volume_shards(self, volume_name):
+        logging(f'Start watching shards of volume {volume_name}')
+        self.shard_watchers[volume_name] = ShardFailureWatcher(volume_name)
+
+    def check_volume_shards_not_failed(self, volume_name):
+        watcher = self.shard_watchers.pop(volume_name, None)
+        assert watcher, f"Shards of volume {volume_name} are not being watched"
+        failed = watcher.stop()
+        assert not failed, f"Shard {failed} of volume {volume_name} failed"
 
     def wait_for_all_replicas_healthy_at(self, volume_name):
         """Wait until every active, non-failed, scheduled replica has healthyAt set.

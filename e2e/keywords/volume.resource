@@ -426,6 +426,14 @@ Wait for volume ${volume_id} healthy
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
     wait_for_volume_healthy    ${volume_name}
 
+Start watching volume ${volume_id} shards
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    start_watching_volume_shards    ${volume_name}
+
+Volume ${volume_id} shards should not have failed
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    check_volume_shards_not_failed    ${volume_name}
+
 Wait for all volume ${volume_id} replicas to have HealthyAt set
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
     wait_for_all_replicas_healthy_at    ${volume_name}

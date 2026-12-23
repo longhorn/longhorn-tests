@@ -1209,6 +1209,39 @@ Test V2 Sharded Volume Dynamic Provisioning With Expansion
     # the volume can actually hold data beyond its pre-expansion capacity
     When Write 1536 MB data to file data-after-expansion.txt in deployment 0
 
+Test V2 Sharded Volume Repeated Create And Attach
+    [Documentation]    Verify a new v2 sharded volume attaches and becomes healthy every time,
+    ...    with no shard failing on the way. A failed shard can recover before the volume
+    ...    is healthy, so the case watches the shards during the attach, and repeats it.
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/14853
+    IF    '${DATA_ENGINE}' == 'v1'
+        Skip    Test only validate on v2 data engine
+    END
+
+    ${dataLayout} =    Create Dictionary
+    ...    type=sharded
+    ...    mode=erasureCoding
+    ...    dataChunks=2
+    ...    parityChunks=1
+    ...    stripSizeKB=64
+
+    FOR    ${i}    IN RANGE    30
+        Given Create volume 0 with
+        ...    dataEngine=v2
+        ...    size=1Gi
+        ...    numberOfReplicas=1
+        ...    dataLayout=${dataLayout}
+        When Start watching volume 0 shards
+        And Attach volume 0 to node 0
+        Then Wait for volume 0 healthy
+        And Volume 0 shards should not have failed
+        And Detach volume 0 from attached node
+        And Wait for volume 0 detached
+        And Delete volume 0
+        And Wait for volume 0 deleted
+    END
+
 Test V2 Data Engine Disable Uninstall And Reinstall Longhorn
     [Tags]    uninstall    block-disk
     [Documentation]    Verify Longhorn with block disks can be uninstalled after disabling v2 data engine,
