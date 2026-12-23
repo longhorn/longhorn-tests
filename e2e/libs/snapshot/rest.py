@@ -162,6 +162,10 @@ class Rest(Base):
         logging(f"Deleting volume {volume_name} snapshot {snapshot_name}")
         self.volume.get(volume_name).snapshotDelete(name=snapshot_name)
 
+    def revert_by_name(self, volume_name, snapshot_name):
+        logging(f"Reverting volume {volume_name} to snapshot {snapshot_name}")
+        self.volume.get(volume_name).snapshotRevert(name=snapshot_name)
+
     def delete_cr(self, volume_name, snapshot_id):
         logging(f"Deleting volume {volume_name} snapshot {snapshot_id} CR")
         snapshot = self.get(volume_name, snapshot_id)

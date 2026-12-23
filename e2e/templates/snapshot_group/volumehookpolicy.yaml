@@ -1,0 +1,19 @@
+apiVersion: longhorn.io/v1beta2
+kind: VolumeHookPolicy
+metadata:
+  name: writer-policy
+  namespace: default
+spec:
+  pvcSelector:
+    matchLabels:
+      test.longhorn.io: e2e
+  hooks:
+    - exec:
+        # The policy matches two pods whose containers have different names: pod writer-0 has a container
+        # named `writer` and pod e2e-test-pod-0 has a container named `sleep`, so no single container name
+        # fits both. `container` is therefore omitted, which is allowed because each matched pod has exactly
+        # one container, and the hook runs in that container.
+        # Put a quiesce marker in every mounted volume. writer-0 mounts its volumes at /data/a and /data/b,
+        # e2e-test-pod-0 mounts its volume at /data.
+        preCommand: ["sh", "-c", "for d in /data /data/*; do if mountpoint -q $d; then touch $d/quiesce; fi; done; sync"]
+        postCommand: ["sh", "-c", "rm -f /data/quiesce /data/*/quiesce"]

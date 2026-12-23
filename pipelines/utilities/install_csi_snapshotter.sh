@@ -21,4 +21,12 @@ install_csi_snapshotter(){
 
   kubectl apply -f ${CSI_SNAPSHOTTER_REPO_DIR}/client/config/crd \
                 -f ${CSI_SNAPSHOTTER_REPO_DIR}/deploy/kubernetes/snapshot-controller
+
+  # Without this gate the snapshot-controller ignores VolumeGroupSnapshot objects
+  # (their .status stays empty), which the application consistent snapshot tests need.
+  if ! kubectl -n kube-system get deployment snapshot-controller -o jsonpath='{.spec.template.spec.containers[0].args}' | grep -q "CSIVolumeGroupSnapshot=true"; then
+    kubectl -n kube-system patch deployment snapshot-controller --type=json \
+      -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--feature-gates=CSIVolumeGroupSnapshot=true"}]'
+    kubectl -n kube-system rollout status deployment/snapshot-controller --timeout=300s
+  fi
 }

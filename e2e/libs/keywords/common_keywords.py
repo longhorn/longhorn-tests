@@ -86,16 +86,18 @@ class common_keywords:
             pattern = re.compile(expected_output, re.DOTALL)
         except re.error:
             pattern = re.compile(re.escape(expected_output), re.DOTALL)
+        last_res = None
         for i in range(retry_count):
             logging(f"Waiting for command {cmd} returning output matching '{expected_output}' ... ({i})")
             try:
                 res = subprocess_exec_cmd(cmd)
+                last_res = res
                 if pattern.search(res):
                     return res
             except Exception as e:
                 logging(f"Execute command {cmd} and wait for output '{expected_output}' error: {e}")
             time.sleep(retry_interval)
-        assert False, f"Failed to wait for command {cmd} returning output matching '{expected_output}'"
+        assert False, f"Failed to wait for command {cmd} returning output matching '{expected_output}'. Last output: {last_res}"
 
     def execute_command_and_not_expect_output(self, cmd, output):
         res = subprocess_exec_cmd(cmd)

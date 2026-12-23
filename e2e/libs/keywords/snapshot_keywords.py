@@ -59,6 +59,9 @@ class snapshot_keywords:
     def revert_snapshot(self, volume_name, snapshot_id):
         self.snapshot.revert(volume_name, snapshot_id)
 
+    def revert_snapshot_by_name(self, volume_name, snapshot_name):
+        self.snapshot.revert_by_name(volume_name, snapshot_name)
+
     def purge_snapshot(self, volume_name, wait=True):
         self.snapshot.purge(volume_name, wait)
 

@@ -60,6 +60,10 @@ Revert volume ${volume_id} to snapshot ${snapshot_id}
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
     revert_snapshot    ${volume_name}    ${snapshot_id}
 
+Revert snapshot ${snapshot_name} of volume ${volume_id}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    revert_snapshot_by_name    ${volume_name}    ${snapshot_name}
+
 Purge volume ${volume_id} snapshot
     [Arguments]    &{config}
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}

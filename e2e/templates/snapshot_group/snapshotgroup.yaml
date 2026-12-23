@@ -1,0 +1,10 @@
+apiVersion: longhorn.io/v1beta2
+kind: SnapshotGroup
+metadata:
+  name: test-snapshot-group
+  namespace: longhorn-system
+spec:
+  volumes: [VOLUMES]
+  # command runs the pre-command and post-command of each member's VolumeHookPolicy around the snapshots
+  hooks: command
+  deadlineSeconds: 60
