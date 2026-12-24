@@ -248,7 +248,7 @@ Verify Large Volume Data Integrity During Replica Rebuilding with Recurring Jobs
     And Create volume 0 with    size=50Gi    numberOfReplicas=3    dataEngine=${DATA_ENGINE}
     And Attach volume 0 to node 1
     And Wait for volume 0 healthy
-    And Write 30 GB data to volume 0
+    And Prefill volume 0 with fio    size=30G
     And Create recurringjob for volume 0 with    task=backup    cron=*/3 * * * *
     And Create recurringjob for volume 0 with    task=snapshot    cron=*/3 * * * *
     When Delete volume 0 replica on node 0
