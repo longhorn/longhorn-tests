@@ -840,7 +840,7 @@ And flush data to persistent storage in the pod with sync command</p>
 <div class="desc"></div>
 </dd>
 <dt id="tests.test_metric.test_volume_metrics"><code class="name flex">
-<span>def <span class="ident">test_volume_metrics</span></span>(<span>client, core_api, volume_name, pvc_namespace)</span>
+<span>def <span class="ident">test_volume_metrics</span></span>(<span>client, core_api, volume_name, pvc_namespace, disable_auto_salvage)</span>
 </code></dt>
 <dd>
 <details class="source">
@@ -848,7 +848,8 @@ And flush data to persistent storage in the pod with sync command</p>
 <span>Expand source code</span>
 </summary>
 <pre><code class="python">@pytest.mark.parametrize(&#34;pvc_namespace&#34;, [LONGHORN_NAMESPACE, &#34;default&#34;])  # NOQA
-def test_volume_metrics(client, core_api, volume_name, pvc_namespace): # NOQA
+def test_volume_metrics(client, core_api, volume_name, pvc_namespace,  # NOQA
+                        disable_auto_salvage): # NOQA
     &#34;&#34;&#34;
     https://longhorn.io/docs/master/monitoring/metrics/#volume
 
@@ -935,6 +936,13 @@ def test_volume_metrics(client, core_api, volume_name, pvc_namespace): # NOQA
     labels = dict(metric_labels, state=&#34;faulted&#34;)
     check_metric_with_state(core_api, &#34;longhorn_volume_robustness&#34;,
                             labels, longhorn_volume_robustness[&#34;faulted&#34;])
+
+    # auto-salvage is disabled to keep the volume faulted long enough to be
+    # observed, so salvage the replicas manually.
+    # The volume is still detaching right after turning faulted, and salvage
+    # is only allowed once it is detached.
+    volume = wait_for_volume_detached(client, volume_name)
+    volume.salvage(names=[r.name for r in volume.replicas])
 
     # verify longhorn_volume_state when volume is attached or detached
     volume = wait_for_volume_healthy(client, volume_name)
