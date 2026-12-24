@@ -806,6 +806,39 @@ properly.
 </details>
 <div class="desc"></div>
 </dd>
+<dt id="tests.common.cleanup_all_orphans"><code class="name flex">
+<span>def <span class="ident">cleanup_all_orphans</span></span>(<span>client)</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def cleanup_all_orphans(client):
+    &#34;&#34;&#34;
+    Clean up all orphans so the test cases that assert the orphan count are
+    not affected by the orphans left by the previous test cases.
+    :param client: The Longhorn client to use in the request.
+    &#34;&#34;&#34;
+    if not hasattr(client, &#34;list_orphan&#34;):
+        return
+
+    for orphan in client.list_orphan():
+        # ignore the error when clean up, the orphan might be deleted already
+        try:
+            client.delete(orphan)
+        except Exception as e:
+            print(f&#34;Failed to delete orphan {orphan.name}: {e}&#34;)
+
+    for _ in range(RETRY_COUNTS):
+        if len(client.list_orphan()) == 0:
+            return
+        time.sleep(RETRY_INTERVAL)</code></pre>
+</details>
+<div class="desc"><p>Clean up all orphans so the test cases that assert the orphan count are
+not affected by the orphans left by the previous test cases.
+:param client: The Longhorn client to use in the request.</p></div>
+</dd>
 <dt id="tests.common.cleanup_all_recurring_jobs"><code class="name flex">
 <span>def <span class="ident">cleanup_all_recurring_jobs</span></span>(<span>client)</span>
 </code></dt>
@@ -915,6 +948,8 @@ properly.
 
     # cleanup test disks
     cleanup_test_disks(client)
+
+    cleanup_all_orphans(client)
 
     if recurring_job_feature_supported(client):
         cleanup_all_recurring_jobs(client)
@@ -10695,6 +10730,7 @@ from the args and kwargs arguments, respectively.</p></div>
 <li><code><a title="tests.common.check_volume_last_backup" href="#tests.common.check_volume_last_backup">check_volume_last_backup</a></code></li>
 <li><code><a title="tests.common.check_volume_replicas" href="#tests.common.check_volume_replicas">check_volume_replicas</a></code></li>
 <li><code><a title="tests.common.cleanup_all_backing_images" href="#tests.common.cleanup_all_backing_images">cleanup_all_backing_images</a></code></li>
+<li><code><a title="tests.common.cleanup_all_orphans" href="#tests.common.cleanup_all_orphans">cleanup_all_orphans</a></code></li>
 <li><code><a title="tests.common.cleanup_all_recurring_jobs" href="#tests.common.cleanup_all_recurring_jobs">cleanup_all_recurring_jobs</a></code></li>
 <li><code><a title="tests.common.cleanup_all_support_bundles" href="#tests.common.cleanup_all_support_bundles">cleanup_all_support_bundles</a></code></li>
 <li><code><a title="tests.common.cleanup_all_volumes" href="#tests.common.cleanup_all_volumes">cleanup_all_volumes</a></code></li>
