@@ -3121,7 +3121,7 @@ def get_nvmf_nqn(nvmf):
     return nvmf_endpoint[1]
 
 
-def nvmf_login(nvmf):
+def nvmf_login(nvmf, im_name):
     # Related commands are documented at:
     # https://github.com/longhorn/longhorn-tests/wiki/Connect-to-the-NVMf-frontend-volume # NOQA
     ip = get_nvmf_ip(nvmf)
@@ -3129,8 +3129,15 @@ def nvmf_login(nvmf):
     # NVMe Qualified Name
     nqn = get_nvmf_nqn(nvmf)
 
+    # Connect from the engine instance manager pod to reach the storage
+    # network IP. The NVMe device is shared through the host kernel.
     cmd_connect = f"nvme connect -t tcp -a {ip} -s {port} -n {nqn}"
-    subprocess.check_output(cmd_connect.split())
+    output = exec_instance_manager(
+        get_core_api_client(), im_name,
+        f"{cmd_connect} 2>&1 && echo NVME_CONNECTED"
+    )
+    assert "NVME_CONNECTED" in output, \
+        f"Failed to connect NVMf target {nqn}: {output}"
     return wait_for_nvme_device()
 
 

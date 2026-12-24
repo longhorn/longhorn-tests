@@ -341,7 +341,8 @@ def volume_basic_test(client, volume_name, backing_image="", frontend=VOLUME_FRO
     volume = client.by_id_volume(volume_name)
     if frontend == VOLUME_FRONTEND_NVMF:
         try:
-            dev = nvmf_login(get_volume_endpoint(volume))
+            im_name = common.get_volume_engine(volume).instanceManagerName
+            dev = nvmf_login(get_volume_endpoint(volume), im_name)
             volume_rw_test(dev)
         finally:
             nvmf_logout(get_volume_endpoint(volume))
