@@ -22,11 +22,25 @@ Create pod ${pod_id} using volume ${volume_id}
     ${claim_name} =    generate_name_with_suffix    volume    ${volume_id}
     create_pod    ${pod_name}    ${claim_name}    &{config}
 
+Create pod ${pod_id} using volume ${volume_id} on node ${node_id}
+    [Arguments]    &{config}
+    ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
+    ${claim_name} =    generate_name_with_suffix    volume    ${volume_id}
+    ${node_name} =    get_node_by_index    ${node_id}
+    create_pod    ${pod_name}    ${claim_name}    node_name=${node_name}    &{config}
+
 Create pod ${pod_id} using persistentvolumeclaim ${claim_id}
     [Arguments]    &{config}
     ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
     ${claim_name} =    generate_name_with_suffix    claim    ${claim_id}
     create_pod    ${pod_name}    ${claim_name}    &{config}
+
+Create pod ${pod_id} using persistentvolumeclaim ${claim_id} on node ${node_id}
+    [Arguments]    &{config}
+    ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
+    ${claim_name} =    generate_name_with_suffix    claim    ${claim_id}
+    ${node_name} =    get_node_by_index    ${node_id}
+    create_pod    ${pod_name}    ${claim_name}    node_name=${node_name}    &{config}
 
 Assert block device size in pod ${pod_id} is ${size}
     ${expected_bytes} =    convert_size_to_bytes    ${size}    to_str=True
@@ -72,6 +86,14 @@ Stop writing data to pod of ${workload_kind} ${workload_id}
 Keep writing data to pod ${pod_id}
     ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
     keep_writing_workload_pod_data    ${pod_name}
+
+Write ${size_mb} MB data to ${workload_kind} ${workload_id} at offset ${offset_mb}
+    ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    write_block_range_with_md5    ${workload_name}    ${offset_mb}    ${size_mb}
+
+Check ${size_mb} MB data of ${workload_kind} ${workload_id} at offset ${offset_mb} is intact
+    ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    check_block_range_md5    ${workload_name}    ${offset_mb}    ${size_mb}
 
 Write ${size} MB data to file ${file_name} in pod ${pod_id}
     ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
@@ -234,6 +256,11 @@ Wait for volume of ${workload_kind} ${workload_id} attached and unknown
     ${volume_name} =    get_workload_volume_name    ${workload_name}
     wait_for_volume_unknown    ${volume_name}
 
+Wait for volume of ${workload_kind} ${workload_id} not healthy
+    ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    ${volume_name} =    get_workload_volume_name    ${workload_name}
+    wait_for_volume_robustness_not    ${volume_name}    healthy
+
 Wait for volume of ${workload_kind} ${workload_id} faulted
     ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}
     ${volume_name} =    get_workload_volume_name    ${workload_name}
@@ -366,6 +393,11 @@ Delete Longhorn ${workload_kind} ${workload_name} pod on node ${node_id}
     END
     ${longhorn_namespace} =    get_longhorn_namespace
     delete_workload_pod_on_node    ${workload_name}    ${node_name}    ${longhorn_namespace}    ${label_selector}
+
+Wait for Longhorn ${workload_kind} ${workload_name} pod on node ${node_id} deleted
+    ${node_name} =    get_node_by_index    ${node_id}
+    ${longhorn_namespace} =    get_longhorn_namespace
+    wait_for_workload_pod_deleted_on_node    ${workload_name}    ${node_name}    ${longhorn_namespace}
 
 Delete Longhorn ${workload_kind} ${workload_name} pod on all nodes
     ${node_names} =    list_node_names_by_role    worker
@@ -545,6 +577,14 @@ Check volume of ${workload_kind} ${workload_id} kept in faulted
 Start fio write with crc32c verify in ${workload_kind} ${workload_id}
     ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}
     start_fio_write_with_verify_in_workload    ${workload_name}
+    Wait Until Keyword Succeeds    1 minute    2 seconds    Check fio running in ${workload_kind} ${workload_id}
+
+Check fio running in ${workload_kind} ${workload_id}
+    ${workload_name}=    generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    ${pods}=    get_workload_pod_names    ${workload_name}
+    Run command and expect output
+    ...    kubectl exec ${pods}[0] -- sh -c 'pgrep -x fio >/dev/null && echo fio-running'
+    ...    fio-running
 
 Stop fio in ${workload_kind} ${workload_id}
     ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}

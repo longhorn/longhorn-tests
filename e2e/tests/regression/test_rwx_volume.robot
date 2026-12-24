@@ -26,6 +26,7 @@ Test Teardown    Cleanup test resources
 *** Variables ***
 ${RWX_UNINTERRUPTIBLE_SLEEP_CHECK_DURATION}    30
 ${RWX_FAST_FAILOVER_MAX_OUTAGE_SECONDS}    300
+${SHAREMANAGER_STARTUP_TIMEOUT}    10
 
 *** Keywords ***
 RWX Fast Failover IO Outage Duration
@@ -498,3 +499,56 @@ Test ShareManager Tolerations Helm Chart Parameter
         And Check Longhorn CRD removed
         And Install Longhorn
     END
+
+Test Share Manager Starts Promptly After CSI Attacher Ticket Is Created
+    [Tags]    sharemanager
+    [Documentation]    Regression for https://github.com/longhorn/longhorn/issues/14157
+    ...    On five fresh RWX volumes, require Share Manager pod creation within
+    ...    10 seconds of the first Longhorn CSI attacher ticket, before waiting
+    ...    for workload readiness. Timing uses a conservative latency upper bound
+    ...    from the last ticket-absent request to the first pod observation.
+    Given Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
+    FOR    ${i}    IN RANGE    5
+        Given Create persistentvolumeclaim ${i}    volume_type=RWX    sc_name=longhorn-test
+        And Wait for volume of persistentvolumeclaim ${i} detached
+        ${ticket_absent_since} =    Check no CSI attacher ticket or sharemanager pod exists for persistentvolumeclaim ${i}
+        When Create deployment ${i} with persistentvolumeclaim ${i}    wait=${False}
+        Then Verify sharemanager of persistentvolumeclaim ${i} starts within ${SHAREMANAGER_STARTUP_TIMEOUT} seconds after first CSI attacher ticket
+        ...    ${ticket_absent_since}
+        And Wait for sharemanager pod of deployment ${i} running
+        And Wait for deployment ${i} pods running
+        And Write 1 MB data to file data.bin in deployment ${i}
+        And Check deployment ${i} data in file data.bin is intact
+        And Delete deployment ${i}
+        And Delete persistentvolumeclaim ${i} and wait for its volume to be deleted
+    END
+
+Test RWX Warm Mount ControllerPublishVolume Latency
+    [Documentation]     Verify that ControllerPublishVolume completes in less than two seconds
+    ...
+    ...                Issue: https://github.com/longhorn/longhorn/issues/14181
+    ...
+    ...                Steps:
+    ...                1. Create a 2Gi RWX PVC and Pod A on Node A using the PVC
+    ...                2. Wait for Pod A to be running, the volume to be healthy, and the share manager to be running
+    ...                3. Write a test file from Pod A and record its checksum
+    ...                4. Create Pod B on Node B using the same PVC
+    ...                5. Wait for Pod B to be running and verify the test file checksum matches
+    ...                6. Verify the share manager is still running
+    ...                7. Retrieve recent CSI plugin logs and verify the successful ControllerPublishVolume call
+    ...                   for the volume and Node B completes in less than two seconds
+    Given Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
+    And Create persistentvolumeclaim 0    volume_type=RWX    sc_name=longhorn-test    storage_size=2Gi
+    And Create pod 0 using persistentvolumeclaim 0    node_name=${NODE_0}
+    And Wait for pod 0 running
+    And Wait for volume of persistentvolumeclaim 0 healthy
+    ${volume_name} =    Get volume name of persistentvolumeclaim 0
+    And Wait for sharemanager of volume ${volume_name} running
+    And Write 1 MB data to file warm-mount.bin in pod 0
+    And Record file warm-mount.bin checksum in pod 0 as checksum 0
+
+    When Create pod 1 using persistentvolumeclaim 0    node_name=${NODE_1}
+    Then Wait for pod 1 running
+    And Check pod 1 file warm-mount.bin checksum matches checksum 0
+    And Wait for sharemanager of volume ${volume_name} running
+    And Verify ControllerPublishVolume of volume ${volume_name} on node ${NODE_1} completes within 2 seconds

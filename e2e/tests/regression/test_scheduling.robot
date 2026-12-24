@@ -17,6 +17,7 @@ Resource    ../keywords/k8s.resource
 Resource    ../keywords/node.resource
 Resource    ../keywords/longhorn.resource
 Resource    ../keywords/engine_image.resource
+Resource    ../keywords/host.resource
 
 Test Setup    Set up test environment
 Test Teardown    Cleanup test resources
@@ -277,6 +278,58 @@ Test Replica Auto Balance Zone Best Effort Rebalances Uneven Zones
     And Wait for volume 0 healthy
     And Check volume 0 data is intact
 
+Test Replica Auto Balance With Stopped Replica And Extra Healthy Replicas
+    [Tags]    auto-balance    regression    scheduling
+    [Documentation]    Verify that volume reconcile does not fail with 'instancemanager not found'
+    ...                when replica auto-balance cleans up extra healthy replicas after a node outage.
+    ...
+    ...                Note: replica-soft-anti-affinity is set to true to allow the 2 surviving nodes
+    ...                to hold all 3 replicas during node 2 outage, creating extra healthy replicas.
+    ...
+    ...                Issue: https://github.com/longhorn/longhorn/issues/14388
+    IF    '${DATA_ENGINE}' == 'v2'
+        Skip    This issue specifically targets v1 volumes with stopped replicas
+    END
+
+    # 1. Setup: enable auto-balance, soft anti-affinity, and fast replenishment interval
+    Given Setting replica-replenishment-wait-interval is set to 30
+    And Setting replica-soft-anti-affinity is set to true
+    And Setting replica-auto-balance is set to best-effort
+
+    # 2. Create 3-replica v1 volume and write data
+    When Create volume 0 with    size=1Gi    numberOfReplicas=3    dataEngine=v1
+    And Attach volume 0 to node 0
+    And Wait for volume 0 healthy
+    And Write 512 Mi data to volume 0
+
+    # 3. Simulate real node outage: power off node 2
+    When Power off node 2
+    And Wait for volume 0 replica on node 2 failed
+
+    # 4. Replacement replica is rebuilt on surviving nodes (node 0/1) after replenishment interval:
+    #    volume becomes healthy with 3 running replicas
+    Then Volume 0 should have 3 running replicas
+    And Wait for volume 0 healthy
+
+    # 5. Recover node 2: node comes back online with the stopped replica remaining on it
+    When Power on node 2
+    And Wait for node 2 ready
+    And Wait for Longhorn node 2 up
+
+    # 6. Auto-balance detects imbalance, builds a 4th replica on node 2, then cleans up
+    #    the extra healthy replica on node 0/1. Reconcile must not fail on the stopped replica.
+    Then Wait for volume 0 healthy
+    And Volume 0 should have 1 running replicas on node 0
+    And Volume 0 should have 1 running replicas on node 1
+    And Volume 0 should have 1 running replicas on node 2
+    And Volume 0 should have 3 running replicas and no additional scheduling occurs
+    And Check volume 0 data is intact
+
+    # 7. Verify no manager sync failure due to missing instance manager in logs
+    And Run command and not expect output
+    ...    kubectl logs -n ${LONGHORN_NAMESPACE} -l app=longhorn-manager -c longhorn-manager --tail=-1 --since=10m
+    ...    instancemanager.longhorn.io \\"\\" not found
+
 Test Data Locality
     [Tags]    single-replica
     [Documentation]    Test that Longhorn builds a local replica on the engine node
@@ -442,6 +495,7 @@ Test Storageclass Allowed Topologies With Empty Csi Allowed Topology Keys
     ...            - <node-name>
     Given Setting csi-allowed-topology-keys is set to ${EMPTY}
     And Rollout restart daemonset longhorn-csi-plugin in namespace longhorn-system
+    And Wait for rollout of daemonset longhorn-csi-plugin in namespace longhorn-system to complete
     When Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}    allowedTopologies={"kubernetes.io/hostname":"${NODE_2}"}
     And Create persistentvolumeclaim 0    sc_name=longhorn-test
     And Create deployment 0 with persistentvolumeclaim 0
@@ -473,6 +527,7 @@ Test Storageclass Allowed Topologies With Csi Allowed Topology Keys
     ...            - <node-name>
     Given Setting csi-allowed-topology-keys is set to kubernetes.io/hostname
     And Rollout restart daemonset longhorn-csi-plugin in namespace longhorn-system
+    And Wait for rollout of daemonset longhorn-csi-plugin in namespace longhorn-system to complete
     When Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}    allowedTopologies={"kubernetes.io/hostname":"${NODE_2}"}
     And Create persistentvolumeclaim 0    sc_name=longhorn-test
     And Create deployment 0 with persistentvolumeclaim 0
@@ -801,3 +856,36 @@ Test System Managed Components Node Selector
     And Uninstall Longhorn
     And Check all Longhorn CRD removed
     And Install Longhorn
+
+Test Auto Balance Does Not Rebuild Replicas When Longhorn Manager Restarts
+    [Tags]    auto-balance
+    [Documentation]    Verify that a transient longhorn-manager pod restart does not
+    ...                make replica auto-balance rebuild healthy replicas.
+    ...
+    ...                Issue: https://github.com/longhorn/longhorn/issues/13941
+    ...
+    ...                1. Set replica-soft-anti-affinity to false and replica-auto-balance to best-effort.
+    ...                2. Create and attach a 2-replica volume with replicas on node 0 and node 1.
+    ...                   Node 2 has no replica, so it is a valid target for a rebuild.
+    ...                3. Delete the longhorn-manager pod on node 0 (a replica node) and wait for the new pod ready.
+    ...                4. The volume should stay healthy with the same 2 replicas and no new replica is created.
+    Given Setting replica-soft-anti-affinity is set to false
+    And Setting replica-auto-balance is set to best-effort
+    And Disable node 2 scheduling
+    And Create volume 0 with    numberOfReplicas=2    dataEngine=${DATA_ENGINE}
+    And Attach volume 0 to node 0
+    And Wait for volume 0 attached
+    And Wait for volume 0 healthy
+    And Enable node 2 scheduling
+    And Volume 0 should have 1 running replicas on node 0
+    And Volume 0 should have 1 running replicas on node 1
+    And Record volume 0 replica names
+
+    When Delete Longhorn DaemonSet longhorn-manager pod on node 0
+
+    Then Volume 0 should have 2 running replicas and no additional scheduling occurs
+    And Volume 0 should have 1 running replicas on node 0
+    And Volume 0 should have 1 running replicas on node 1
+    And Volume 0 should have 0 running replicas on node 2
+    And Check volume 0 replica names are as recorded
+    And Wait for volume 0 healthy
