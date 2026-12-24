@@ -30,14 +30,14 @@ trap ./scripts/cleanup.sh EXIT
 
 # Build amd64 images
 export TF_VAR_build_engine_arch="amd64"
-export TF_VAR_build_engine_aws_instance_type="t2.micro"
+export TF_VAR_build_engine_aws_instance_type="t2.xlarge"
 terraform -chdir=${TF_VAR_tf_workspace}/terraform/aws/ubuntu init
 terraform -chdir=${TF_VAR_tf_workspace}/terraform/aws/ubuntu apply -auto-approve -no-color
 ./scripts/cleanup.sh
 
 # Build arm64 images
 export TF_VAR_build_engine_arch="arm64"
-export TF_VAR_build_engine_aws_instance_type="a1.medium"
+export TF_VAR_build_engine_aws_instance_type="a1.2xlarge"
 terraform -chdir=${TF_VAR_tf_workspace}/terraform/aws/ubuntu init
 terraform -chdir=${TF_VAR_tf_workspace}/terraform/aws/ubuntu apply -auto-approve -no-color
 
