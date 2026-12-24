@@ -91,8 +91,8 @@ class Volume(Base):
         output = ssh_exec(node_name, shlex.quote(command))
         return output.strip().splitlines()[-1].split()[0]
 
-    def create(self, volume_name, size, numberOfReplicas, frontend, migratable, dataLocality, accessMode, dataEngine, backingImage, Standby, fromBackup, encrypted, nodeSelector, diskSelector, backupBlockSize, rebuildConcurrentSyncLimit, snapshotMaxCount, replicaAutoBalance, dataSource, cloneMode, retry, dataLayout=None):
-        return self.volume.create(volume_name, size, numberOfReplicas, frontend, migratable, dataLocality, accessMode, dataEngine, backingImage, Standby, fromBackup, encrypted, nodeSelector, diskSelector, backupBlockSize, rebuildConcurrentSyncLimit, snapshotMaxCount, replicaAutoBalance, dataSource, cloneMode, retry, dataLayout=dataLayout)
+    def create(self, volume_name, size, numberOfReplicas, frontend, migratable, dataLocality, accessMode, dataEngine, backingImage, Standby, fromBackup, encrypted, nodeSelector, diskSelector, backupBlockSize, rebuildConcurrentSyncLimit, snapshotMaxCount, replicaAutoBalance, dataSource, cloneMode, retry, dataLayout=None, wait=True):
+        return self.volume.create(volume_name, size, numberOfReplicas, frontend, migratable, dataLocality, accessMode, dataEngine, backingImage, Standby, fromBackup, encrypted, nodeSelector, diskSelector, backupBlockSize, rebuildConcurrentSyncLimit, snapshotMaxCount, replicaAutoBalance, dataSource, cloneMode, retry, dataLayout=dataLayout, wait=wait)
 
     def delete(self, volume_name, wait):
         return self.volume.delete(volume_name, wait)
@@ -168,6 +168,15 @@ class Volume(Base):
 
     def wait_for_volume_migration_to_rollback(self, volume_name, node_name):
         self.volume.wait_for_volume_migration_to_rollback(volume_name, node_name)
+
+    def get_migration_engine_address(self, volume_name):
+        return self.volume.get_migration_engine_address(volume_name)
+
+    def wait_for_volume_migration_engine_restarted(self, volume_name, replica_count, previous_address):
+        self.volume.wait_for_volume_migration_engine_restarted(volume_name, replica_count, previous_address)
+
+    def wait_for_volume_migration_engine_frontend_connected(self, volume_name):
+        self.volume.wait_for_volume_migration_engine_frontend_connected(volume_name)
 
     def wait_for_volume_restoration_to_complete(self, volume_name, backup_name):
         if backup_name:
