@@ -6,6 +6,19 @@ Library    ../libs/keywords/snapshot_keywords.py
 Library    ../libs/keywords/csi_volume_snapshot_keywords.py
 
 *** Keywords ***
+Create snapshot CR with name ${snapshot_name} for volume ${volume_id}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    create_snapshot_cr    ${volume_name}    ${snapshot_name}
+
+Wait for snapshot CR ${snapshot_name} ready
+    wait_for_snapshot_cr_ready    ${snapshot_name}
+
+Delete snapshot CR with name ${snapshot_name}
+    delete_snapshot_cr_by_name    ${snapshot_name}
+
+Wait for snapshot CR ${snapshot_name} deleted
+    wait_for_snapshot_cr_deleted    ${snapshot_name}
+
 Create snapshot ${snapshot_id} of volume ${volume_id}
     ${snapshot_id}=  Convert To String  ${snapshot_id}
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
@@ -154,6 +167,11 @@ Wait for snapshot ${snapshot_id} of ${workload_kind} ${workload_id} volume ready
     ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
     ${volume_name} =    get_workload_volume_name    ${workload_name}
     wait_for_snapshot_ready    ${volume_name}    ${snapshot_id}
+
+Wait for snapshot ${snapshot_id} of ${workload_kind} ${workload_id} volume checksum to be calculated
+    ${workload_name}=    generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    ${volume_name}=    get_workload_volume_name    ${workload_name}
+    wait_for_snapshot_checksum_to_be_created    ${volume_name}    ${snapshot_id}
 
 Get snapshot name of ${snapshot_id} for ${workload_kind} ${workload_id} volume
     ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
