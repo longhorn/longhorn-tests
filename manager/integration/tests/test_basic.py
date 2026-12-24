@@ -6004,8 +6004,8 @@ def test_filesystem_trim(client, fs_type):  # NOQA
 
     assert snap_map[snap14_origin.name].name == snap14_origin.name
     assert snap_map[snap14_origin.name].removed is False
-    assert int(snap_map[snap14_origin.name].size) <= \
-           int(snap14_origin.size) - 100 * Mi
+    # snap14 is not removed, so the trim must not punch it
+    assert snap_map[snap14_origin.name].size == snap14_origin.size
     assert snap_map[snap14_origin.name].parent == snap12_origin.name
 
     # Volume head may record some extra meta info after the file removal.
