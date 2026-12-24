@@ -118,6 +118,13 @@ Create volume ${volume_id} from ${workload_kind} ${workload_id} volume latest ba
     ${backup_url}=    get_latest_backup_url    ${workload_volume_name}
     create_volume   ${volume_name}    numberOfReplicas=3    fromBackup=${backup_url}    &{config}
 
+Create volume ${volume_id} from latest backup of volume ${source_volume_id}
+    [Arguments]    &{config}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    ${source_volume_name} =    generate_name_with_suffix    volume    ${source_volume_id}
+    ${backup_url} =    get_latest_backup_url    ${source_volume_name}
+    create_volume    ${volume_name}    numberOfReplicas=3    fromBackup=${backup_url}    &{config}
+
 Create volume ${target_volume_id} from snapshot ${snapshot_id} of volume ${source_volume_id}
     [Arguments]    &{config}
     ${target_volume_name} =    generate_name_with_suffix    volume    ${target_volume_id}

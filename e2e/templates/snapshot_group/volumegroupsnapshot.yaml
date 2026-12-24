@@ -1,0 +1,23 @@
+# The class takes snapshots. Change the type to bak to take backups.
+apiVersion: groupsnapshot.storage.k8s.io/v1
+kind: VolumeGroupSnapshotClass
+metadata:
+  name: longhorn-hooked-group-snapshot-class
+driver: driver.longhorn.io
+deletionPolicy: Delete
+parameters:
+  type: snap
+  hooks: command
+  deadlineSeconds: "60"
+---
+apiVersion: groupsnapshot.storage.k8s.io/v1
+kind: VolumeGroupSnapshot
+metadata:
+  name: csi-group-snapshot
+  namespace: default
+spec:
+  volumeGroupSnapshotClassName: longhorn-hooked-group-snapshot-class
+  source:
+    selector:
+      matchLabels:
+        test.longhorn.io: e2e

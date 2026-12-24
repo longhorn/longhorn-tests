@@ -54,6 +54,9 @@ class Snapshot(Base):
     def revert(self, volume_name, snapshot_id):
         return self.snapshot.revert(volume_name, snapshot_id)
 
+    def revert_by_name(self, volume_name, snapshot_name):
+        return self.snapshot.revert_by_name(volume_name, snapshot_name)
+
     def purge(self, volume_name, wait):
         return self.snapshot.purge(volume_name, wait)
 
