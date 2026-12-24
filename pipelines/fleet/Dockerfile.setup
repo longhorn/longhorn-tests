@@ -1,6 +1,6 @@
 From alpine:3.22.3
 
-ARG KUBECTL_VERSION=v1.30.0
+ARG KUBECTL_VERSION=v1.37.4
 
 ARG RKE_VERSION=v1.3.4
 
@@ -12,7 +12,7 @@ ENV WORKSPACE /src/longhorn-tests
 
 WORKDIR $WORKSPACE
 
-RUN wget -q https://storage.googleapis.com/kubernetes-release/release/$KUBECTL_VERSION/bin/linux/amd64/kubectl && \
+RUN wget -q https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/amd64/kubectl && \
     mv kubectl /usr/local/bin/kubectl && \
     chmod +x /usr/local/bin/kubectl && \
     wget -q https://github.com/rancher/rke/releases/download/$RKE_VERSION/rke_linux-amd64 && \
