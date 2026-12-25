@@ -1054,3 +1054,20 @@ Volume ${volume_id} migrationNodeID should be set to node ${node_id}
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
     ${node_name} =    get_node_by_index    ${node_id}
     wait_for_volume_setting    ${volume_name}    migrationNodeID    ${node_name}
+
+Wait for volume ${volume_id} to have at least ${min_count} ${reason} events
+    [Arguments]    ${kind}=${None}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    wait_for_volume_events    ${volume_name}    ${min_count}    ${reason}    ${kind}
+
+Wait for volume ${volume_id} engine current size to be ${size_in_bytes}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    wait_for_volume_engine_current_size    ${volume_name}    ${size_in_bytes}
+
+Wait for volume ${volume_id} expansionRequired to be ${expected}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    wait_for_volume_expansion_required    ${volume_name}    ${expected}
+
+Wait for volume ${volume_id} spec size to be ${size_in_bytes}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    wait_for_volume_spec_size    ${volume_name}    ${size_in_bytes}

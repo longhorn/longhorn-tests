@@ -164,6 +164,54 @@ class V2_InstanceManager(Base):
             "permanently_crash_replica is not implemented for v2 volumes"
         )
 
+    def spdk_rpc(self, im_pod_name, method, params=None):
+        # rpc.py is not guaranteed to be on PATH in the instance-manager image
+        # (only /usr/src/spdk/scripts is shipped), but python3 is, so talk to
+        # the SPDK JSON-RPC unix socket directly.
+        script = (
+            "import json, socket, sys\n"
+            "s = socket.socket(socket.AF_UNIX)\n"
+            "s.settimeout(30)\n"
+            "s.connect('/var/tmp/spdk.sock')\n"
+            f"s.sendall(json.dumps({{'jsonrpc': '2.0', 'id': 1, 'method': {method!r}, 'params': {params or {}!r}}}).encode())\n"
+            "buf = b''\n"
+            "while True:\n"
+            "    chunk = s.recv(65536)\n"
+            "    if not chunk:\n"
+            "        sys.exit('EOF before a complete SPDK response: %r' % buf)\n"
+            "    buf += chunk\n"
+            "    try:\n"
+            "        resp = json.loads(buf)\n"
+            "        break\n"
+            "    except ValueError:\n"
+            "        pass\n"
+            "print('RPC_RESPONSE ' + json.dumps(resp))\n"
+            "sys.exit(1 if 'error' in resp else 0)\n"
+        )
+        # subprocess_exec_cmd has no SIGALRM dependency, so this is safe to call from worker threads.
+        output = subprocess_exec_cmd(
+            ["kubectl", "exec", "-n", constant.LONGHORN_NAMESPACE, im_pod_name, "--", "python3", "-c", script],
+            timeout=constant.STREAM_EXEC_TIMEOUT, verbose=False)
+        assert "RPC_RESPONSE " in output, f"SPDK RPC {method} failed: {output}"
+        resp = json.loads(output.split("RPC_RESPONSE ", 1)[1])
+        assert "error" not in resp, f"SPDK RPC {method} failed: {resp['error']}"
+        return resp["result"]
+
+    def get_replica_head_lvol(self, node_name, replica_name):
+        # Returns (instance manager pod name, replica head lvol name) so that the
+        # lookup can be done before any failure is injected.
+        im_pod_name = self.get_instance_manager_pod_on_node(node_name, "v2")
+        for bdev in self.spdk_rpc(im_pod_name, "bdev_get_bdevs"):
+            if any(alias.endswith(f"/{replica_name}") for alias in bdev.get("aliases", [])):
+                return im_pod_name, bdev["name"]
+        assert False, f"Failed to find lvol of replica {replica_name} on node {node_name}"
+
+    def set_lvol_read_only(self, im_pod_name, lvol_name):
+        # There is no known reverse RPC, so only use this on disposable volumes.
+        logging(f"Setting lvol {lvol_name} read-only in {im_pod_name}")
+        result = self.spdk_rpc(im_pod_name, "bdev_lvol_set_read_only", {"name": lvol_name})
+        assert result is True, f"Failed to set lvol {lvol_name} read-only in {im_pod_name}: {result}"
+
     def wait_for_replica_deleted(self, node_name, replica_name):
         # v2 replica directory name is also not the same as v2 replica name
         # but since `go-spdk-helper lvol get` returns all detailed info including the replica name and replica directory name

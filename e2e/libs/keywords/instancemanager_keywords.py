@@ -1,4 +1,5 @@
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from instancemanager import V1_InstanceManager
 from instancemanager import V2_InstanceManager
@@ -13,6 +14,7 @@ class instancemanager_keywords:
     def __init__(self):
         self.instancemanager = V1_InstanceManager()
         self.v2_instancemanager = V2_InstanceManager()
+        self.injected_replicas = []
         self.retry_count, self.retry_interval = get_retry_count_and_interval()
 
     def wait_for_all_instance_manager_running(self):
@@ -101,6 +103,37 @@ class instancemanager_keywords:
             self.instancemanager.permanently_crash_replica(node_name, replica_name)
         elif engine_type == "v2":
             self.v2_instancemanager.permanently_crash_replica(node_name, replica_name)
+
+    def inject_replica_failures(self, node_names, replica_names, engine_type):
+        """v1: make the replica directories immutable one by one and remember them so they can be restored.
+        v2: set the replica head lvols read-only (cannot be restored, use a disposable volume).
+        All lvols are resolved first, then the RPCs run concurrently to keep the failures close together."""
+        targets = list(zip(node_names, replica_names))
+        if engine_type == "v1":
+            for node_name, replica_name in targets:
+                replica_dir = self.instancemanager.make_replica_directory_immutable(node_name, replica_name)
+                self.injected_replicas.append((node_name, replica_dir))
+        else:
+            lvols = [self.v2_instancemanager.get_replica_head_lvol(node_name, replica_name)
+                     for node_name, replica_name in targets]
+            with ThreadPoolExecutor(max_workers=len(lvols)) as executor:
+                futures = [executor.submit(self.v2_instancemanager.set_lvol_read_only, im_pod_name, lvol_name)
+                           for im_pod_name, lvol_name in lvols]
+            for future in futures:
+                future.result()
+
+    def restore_injected_replica_directories(self):
+        """Restore the v1 replica directories. Restored entries are dropped, failed ones are
+        kept for a retry (e.g. from the teardown), and the call fails if any is left."""
+        remaining = []
+        for node_name, replica_dir in self.injected_replicas:
+            try:
+                self.instancemanager.make_replica_directory_mutable(node_name, replica_dir)
+            except Exception as e:
+                logging(f"Failed to restore replica directory {replica_dir} on node {node_name}: {e}")
+                remaining.append((node_name, replica_dir))
+        self.injected_replicas = remaining
+        assert not remaining, f"Failed to restore replica directories: {remaining}"
 
     def get_replica_directory_name(self, replica_name):
         return self.instancemanager.get_replica_directory_name(replica_name)
