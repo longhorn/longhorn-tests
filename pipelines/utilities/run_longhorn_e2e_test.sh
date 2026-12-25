@@ -5,7 +5,72 @@ NFS_BACKUP_STORE='nfs://longhorn-test-nfs-svc.default:/opt/backupstore'
 CIFS_BACKUP_STORE='cifs://longhorn-test-cifs-svc.default/backupstore$cifs-secret'
 AZURITE_BACKUP_STORE='azblob://longhorn-test-azurite@core.windows.net/$azblob-secret'
 
+# the node and the two dedicated disks for the local data engine tests, see terraform_setup.sh
+LOCAL_ENGINE_ENV_NAMES=(LOCAL_ENGINE_NODE LOCAL_ENGINE_DISK_PATH LOCAL_ENGINE_SECOND_DISK_PATH)
+LOCAL_ENGINE_ENV_VALUES=()
+
+# Runs on the node in a privileged pod with the host /dev mounted at /host/dev. Arguments: <volume ID> <Xen device
+# name> for each disk. A Nitro instance exposes an EBS volume as an NVMe device whose serial number is the volume
+# ID, so its /dev/disk/by-id link identifies the disk; a Xen instance exposes it as /dev/<Xen device name>.
+# Prints the path of each disk, and fails unless both are distinct, unused whole disks (no partition, no mount).
+LOCAL_ENGINE_DISK_PROBE='
+set -e
+paths=""
+devs=""
+while [ $# -gt 0 ]; do
+  link="/host/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_$(echo "$1" | tr -d -)"
+  if [ -e "$link" ]; then path="${link#/host}"; else path="/dev/$2"; fi
+  real=$(readlink -f "/host$path")
+  [ -b "$real" ] || { echo "$path is not a block device" >&2; exit 1; }
+  dev="${real#/host}"
+  [ "$(nsenter -t 1 -m -- lsblk -rno NAME,MOUNTPOINT "$dev" | wc -l)" -eq 1 ] \
+    && [ -z "$(nsenter -t 1 -m -- lsblk -rno MOUNTPOINT "$dev")" ] \
+    || { echo "$path ($dev) has partitions or is in use" >&2; exit 1; }
+  case " $devs " in *" $dev "*) echo "$path and another disk are the same device $dev" >&2; exit 1;; esac
+  devs="$devs $dev"
+  paths="$paths$path\n"
+  shift 2
+done
+printf "$paths"
+'
+
+set_local_engine_env(){
+  if [[ "${TF_VAR_extra_local_engine_disk}" != true ]]; then
+    return 0
+  fi
+
+  local node image volume_ids overrides paths
+  node=$(cat /tmp/local_engine_node)
+  image=${LONGHORN_TESTS_CUSTOM_IMAGE:-"longhornio/longhorn-e2e-test:master-head"}
+  volume_ids=($(cat /tmp/local_engine_volume_ids))
+  overrides=$(jq -n --arg node "${node}" --arg image "${image}" --arg script "${LOCAL_ENGINE_DISK_PROBE}" \
+    --arg id1 "${volume_ids[0]}" --arg id2 "${volume_ids[1]}" '{
+      spec: {
+        nodeName: $node,
+        hostPID: true,
+        containers: [{
+          name: "local-engine-disk-probe",
+          image: $image,
+          command: ["sh", "-c", $script, "probe", $id1, "xvdh", $id2, "xvdi"],
+          securityContext: {privileged: true},
+          volumeMounts: [{name: "dev", mountPath: "/host/dev"}]
+        }],
+        volumes: [{name: "dev", hostPath: {path: "/dev"}}]
+      }
+    }')
+  paths=$(kubectl run local-engine-disk-probe --rm -i --quiet --restart=Never --image="${image}" \
+    --pod-running-timeout=5m --overrides="${overrides}") || return 1
+  paths=($(echo "${paths}" | tail -n 2))
+  if [[ "${#paths[@]}" -ne 2 ]]; then
+    echo "failed to resolve the local engine disks on node ${node}: ${paths[*]}"
+    return 1
+  fi
+  LOCAL_ENGINE_ENV_VALUES=("${node}" "${paths[0]}" "${paths[1]}")
+}
+
 run_longhorn_test(){
+
+  set_local_engine_env || return 1
 
   LONGHORN_TESTS_CUSTOM_IMAGE=${LONGHORN_TESTS_CUSTOM_IMAGE:-"longhornio/longhorn-e2e-test:master-head"}
   LONGHORN_INSTALL_METHOD=${LONGHORN_INSTALL_METHOD:-"manifest"}
@@ -73,6 +138,11 @@ run_longhorn_test(){
   # for v2 block device path
   yq e -i 'select(.spec.containers[0].env != null).spec.containers[0].env += {"name": "BLOCK_DEV_PATH", "value": "'${BLOCK_DEV_PATH}'"}' "${LONGHORN_TESTS_MANIFEST_FILE_PATH}"
   yq e -i 'select(.spec.containers[0].env != null).spec.containers[0].env += {"name": "RUN_V2_INTERRUPT_MODE", "value": "'${RUN_V2_INTERRUPT_MODE}'"}' "${LONGHORN_TESTS_MANIFEST_FILE_PATH}"
+
+  # for local data engine tests
+  for i in "${!LOCAL_ENGINE_ENV_VALUES[@]}"; do
+    yq e -i 'select(.spec.containers[0].env != null).spec.containers[0].env += {"name": "'${LOCAL_ENGINE_ENV_NAMES[$i]}'", "value": "'${LOCAL_ENGINE_ENV_VALUES[$i]}'"}' "${LONGHORN_TESTS_MANIFEST_FILE_PATH}"
+  done
 
   # share instance mapping information between jenkins job agent and test pod for later use, e.g. power on/off nodes.
   if [[ -f /tmp/instance_mapping ]]; then
@@ -219,6 +289,8 @@ select(.kind == "Pod").spec.containers[0].volumeMounts += [{
 
 run_longhorn_test_out_of_cluster(){
 
+  set_local_engine_env || return 1
+
   if [[ ${BACKUP_STORE_TYPE} == "s3" ]]; then
     LONGHORN_BACKUPSTORES=${S3_BACKUP_STORE}
   elif [[ $BACKUP_STORE_TYPE = "nfs" ]]; then
@@ -237,6 +309,11 @@ run_longhorn_test_out_of_cluster(){
   fi
 
   eval "ROBOT_COMMAND_ARGS=($CUSTOM_TEST_OPTIONS)"
+
+  LOCAL_ENGINE_DOCKER_ARGS=()
+  for i in "${!LOCAL_ENGINE_ENV_VALUES[@]}"; do
+    LOCAL_ENGINE_DOCKER_ARGS+=(-e "${LOCAL_ENGINE_ENV_NAMES[$i]}=${LOCAL_ENGINE_ENV_VALUES[$i]}")
+  done
 
   cat /tmp/instance_mapping
   cp "${KUBECONFIG}" /tmp/kubeconfig
@@ -272,6 +349,7 @@ run_longhorn_test_out_of_cluster(){
              -e OS_DISTRO="${DISTRO}"\
              -e BLOCK_DEV_PATH="${BLOCK_DEV_PATH}"\
              -e RUN_V2_INTERRUPT_MODE="${RUN_V2_INTERRUPT_MODE}"\
+             "${LOCAL_ENGINE_DOCKER_ARGS[@]}" \
              --mount source="vol-${IMAGE_NAME}",target=/tmp \
              --mount source="vol-${IMAGE_NAME}",target=/root/.ssh \
              "${LONGHORN_TESTS_CUSTOM_IMAGE}" "${ROBOT_COMMAND_ARGS[@]}"

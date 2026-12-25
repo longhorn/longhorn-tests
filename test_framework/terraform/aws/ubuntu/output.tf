@@ -31,6 +31,25 @@ output "instance_mapping" {
   )
 }
 
+output "local_engine_node" {
+  depends_on = [
+    aws_volume_attachment.lh_aws_local_engine_volume_att
+  ]
+
+  # the Kubernetes node name, same as the keys of instance_mapping
+  value = var.extra_local_engine_disk ? split(".", aws_instance.lh_aws_instance_worker[0].private_dns)[0] : ""
+}
+
+# the two EBS volumes attached to the local engine node: /dev/xvdh and /dev/xvdi
+output "local_engine_volume_ids" {
+  depends_on = [
+    aws_volume_attachment.lh_aws_ssd_volume_att,
+    aws_volume_attachment.lh_aws_local_engine_volume_att
+  ]
+
+  value = var.extra_local_engine_disk ? [aws_ebs_volume.lh_aws_ssd_volume[0].id, aws_ebs_volume.lh_aws_local_engine_volume[0].id] : []
+}
+
 output "controlplane_public_ip" {
   depends_on = [
     aws_eip.lh_aws_eip_controlplane
