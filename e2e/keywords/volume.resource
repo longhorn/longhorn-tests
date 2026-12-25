@@ -861,6 +861,20 @@ Check volume ${volume_id} data is intact
     ${expected_checksum} =    Get From Dictionary    ${volume_checksums}    ${volume_id}
     Should Be Equal    ${actual_checksum}    ${expected_checksum}
 
+
+Record volume ${volume_id} checksum as checksum ${checksum_id}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    wait_for_volume_attached    ${volume_name}
+    ${actual_checksum} =    get_volume_checksum    ${volume_name}
+    Set To Dictionary    ${volume_checksums}    ${checksum_id}    ${actual_checksum}
+
+Check volume ${volume_id} checksum matches checksum ${checksum_id}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    wait_for_volume_attached    ${volume_name}
+    ${actual_checksum} =    get_volume_checksum    ${volume_name}
+    ${expected_checksum} =    Get From Dictionary    ${volume_checksums}    ${checksum_id}
+    Should Be Equal    ${actual_checksum}    ${expected_checksum}
+
 Check volume ${volume_id} data is data ${data_id}
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
     check_data_checksum    ${volume_name}    ${data_id}
