@@ -44,12 +44,17 @@ Check v2 upgrade test prerequisites
 Prepare v2 upgrade environment
     [Arguments]    ${interrupt_mode}=${False}
     Check v2 upgrade test prerequisites
+    ${storage_network} =    Get setting storage-network
 
     Given Setting deleting-confirmation-flag is set to true
     And Uninstall Longhorn
     And Check Longhorn CRD removed
 
     When Install Longhorn stable version
+    IF    $storage_network
+        And Setting storage-network is set to ${storage_network}
+        And Wait for longhorn ready
+    END
     IF    ${interrupt_mode}
         Setting data-engine-interrupt-mode-enabled is set to {"v2":"true"}
     END
