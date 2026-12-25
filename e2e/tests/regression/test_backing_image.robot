@@ -64,6 +64,32 @@ Test Backup Backing Image
     When Create backup backing image bi-backup for backing image bi
     Then Wait for backing image backup for backing image bi ready
 
+Test Restore Backing Image With Backup Target Credential Containing Commas
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/14689
+    ...
+    ...    Backing image restore must not panic when a credential value (e.g. NO_PROXY)
+    ...    contains commas.
+    ...
+    ...    1. The backup target credential secret (rustfs-secret) contains
+    ...       NO_PROXY=localhost,127.0.0.1
+    ...    2. Create a backing image and back it up, then delete the original backing image
+    ...    3. Restore the backing image from the backup
+    ...    4. Verify the restored backing image becomes ready (the data source pod
+    ...       must not panic) and a volume using it can read/write data
+    Given Create backing image bi    url=https://longhorn-backing-image.s3-us-west-1.amazonaws.com/parrot.qcow2
+    And Create backup backing image bi-backup for backing image bi
+    And Wait for backing image backup for backing image bi ready
+    And Delete backing image bi
+
+    When Restore backing image bi-restore from backup of backing image bi
+    Then Wait for disk file status of backing image bi-restore are expected    expected_ready_count=1
+
+    When Create volume 0 with    backingImage=bi-restore
+    And Attach volume 0
+    And Wait for volume 0 healthy
+    And Write data to volume 0
+    Then Check volume 0 data is intact
+
 Test Backing image With Invalid URL Scheme
     [Documentation]    Issue: https://github.com/rancher/suse-storage-mgmt/issues/149
     Run Keyword And Expect Error    *invalid download URL scheme*    Create backing image bi-test    url=httpsinvalid://longhorn-backing-image.s3-us-west-1.amazonaws.com/parrot.qcow2

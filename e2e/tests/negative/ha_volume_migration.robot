@@ -10,6 +10,10 @@ Resource    ../keywords/host.resource
 Resource    ../keywords/longhorn.resource
 Resource    ../keywords/k8s.resource
 Resource    ../keywords/migration.resource
+Resource    ../keywords/storageclass.resource
+Resource    ../keywords/persistentvolumeclaim.resource
+Resource    ../keywords/workload.resource
+Resource    ../keywords/setting.resource
 
 Test Setup    Set up test environment
 Test Teardown    Cleanup test resources
@@ -363,6 +367,64 @@ Replica Deleted During Migration
     And Wait for volume 0 to migrate to node 1
     And Wait for volume 0 healthy
     And Check volume 0 data is intact
+
+Second Workload Pod On Migration Node After Migration Engine Restart
+    [Tags]    v2
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/14740
+    ...
+    ...    A pod is already running on the migration node when the migration
+    ...    engine restarts. A second pod using the same volume must still be
+    ...    able to start on that node.
+    ...
+    ...    Deleting a replica during a V2 migration restarts the migration
+    ...    engine and its frontend. When the frontend restarts, Longhorn
+    ...    removes the volume's block device and creates a new one. The
+    ...    staging mount that kubelet created for the first pod still refers
+    ...    to the removed device. Before the second pod can use the volume,
+    ...    the CSI node server has to detect the removed device and stage
+    ...    the volume again.
+    ...
+    ...    Skipped when a storage network is configured. RWX volumes are then
+    ...    restaged on every publish, so the test would pass without hitting
+    ...    the issue.
+    Skip If    "${DATA_ENGINE}" == "v1"    v1 volume has no engine frontend
+    ${storage_network} =    get_setting    storage-network
+    ${endpoint_network} =    get_setting    endpoint-network-for-rwx-volume
+    Skip If    "${storage_network}" != "" or "${endpoint_network}" != ""
+    ...    RWX volumes are restaged on every publish when a storage network is configured
+
+    Given Create storageclass longhorn-test with
+    ...    migratable=true
+    ...    numberOfReplicas=3
+    ...    dataEngine=${DATA_ENGINE}
+    And Create persistentvolumeclaim 0    volume_type=RWX    volumeMode=Block    sc_name=longhorn-test
+    ${volume_name} =    Get volume name of persistentvolumeclaim 0
+    And Create pod 0 using persistentvolumeclaim 0 on node 0    block_volume=${True}
+    And Wait for pod 0 running
+    And Write data to volume ${volume_name}
+
+    # attaching from a second node through CSI starts the migration
+    # and makes kubelet stage the block device on node 1
+    And Create pod 1 using persistentvolumeclaim 0 on node 1    block_volume=${True}
+    And Wait for pod 1 running
+    And Wait for volume ${volume_name} migration to be ready
+    And Wait for volume ${volume_name} migration engine frontend to be connected
+    And Record volume ${volume_name} migration engine address
+
+    When Delete volume ${volume_name} replica on node 1
+    And Wait for volume ${volume_name} migration engine to be restarted with 2 replicas
+    And Wait for volume ${volume_name} migration engine frontend to be connected
+
+    # node 1 is already staged, so this pod only goes through NodePublishVolume
+    Then Create pod 2 using persistentvolumeclaim 0 on node 1    block_volume=${True}
+    And Wait for pod 2 running
+    And Check pod 1 did not restart
+
+    # migration confirmation by removing the pod on the original node
+    And Delete pod 0
+    And Wait for volume ${volume_name} to migrate to node 1
+    And Wait for volume ${volume_name} healthy
+    And Check volume ${volume_name} data is intact
 
 Migration Engine Crash During Migration
     [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/6361
