@@ -53,6 +53,25 @@ Wait for ${engine_type} replica ${replica_name} present in instance manager on n
     ${node_name} =    get_node_by_index    ${node_id}
     wait_for_replica_present    ${node_name}    ${replica_name}    ${engine_type}
 
+Get ${engine_type} replica ${replica_name} data name
+    # The orphan of v1 replica data has the replica directory name, and the
+    # orphan of v2 replica data has the replica name.
+    IF    '${engine_type}' == 'v1'
+        ${data_name} =    get_replica_directory_name    ${replica_name}
+    ELSE
+        ${data_name} =    Set Variable    ${replica_name}
+    END
+    RETURN    ${data_name}
+
+Assert ${engine_type} replica ${replica_name} remains in instance manager on node ${node_id} for at least ${period} seconds
+    ${node_name} =    get_node_by_index    ${node_id}
+    # Sample after each sleep, so that the last sample is at the end of the period.
+    wait_for_replica_present    ${node_name}    ${replica_name}    ${engine_type}
+    FOR    ${i}    IN RANGE    ${period}
+        Sleep    1
+        wait_for_replica_present    ${node_name}    ${replica_name}    ${engine_type}
+    END
+
 Assert replica file size of ${resource_kind} ${resource_id} is ${expected_size}
     ${expected_bytes} =    convert_size_to_bytes    ${expected_size}    to_str=True
     ${resource_name}=    generate_name_with_suffix    ${resource_kind}    ${resource_id}
