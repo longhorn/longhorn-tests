@@ -17,6 +17,7 @@ Resource    ../keywords/k8s.resource
 Resource    ../keywords/node.resource
 Resource    ../keywords/longhorn.resource
 Resource    ../keywords/engine_image.resource
+Resource    ../keywords/host.resource
 
 Test Setup    Set up test environment
 Test Teardown    Cleanup test resources
@@ -277,12 +278,64 @@ Test Replica Auto Balance Zone Best Effort Rebalances Uneven Zones
     And Wait for volume 0 healthy
     And Check volume 0 data is intact
 
+Test Replica Auto Balance With Stopped Replica And Extra Healthy Replicas
+    [Tags]    auto-balance    regression    scheduling
+    [Documentation]    Verify that volume reconcile does not fail with 'instancemanager not found'
+    ...                when replica auto-balance cleans up extra healthy replicas after a node outage.
+    ...
+    ...                Note: replica-soft-anti-affinity is set to true to allow the 2 surviving nodes
+    ...                to hold all 3 replicas during node 2 outage, creating extra healthy replicas.
+    ...
+    ...                Issue: https://github.com/longhorn/longhorn/issues/14388
+    IF    '${DATA_ENGINE}' == 'v2'
+        Skip    This issue specifically targets v1 volumes with stopped replicas
+    END
+
+    # 1. Setup: enable auto-balance, soft anti-affinity, and fast replenishment interval
+    Given Setting replica-replenishment-wait-interval is set to 30
+    And Setting replica-soft-anti-affinity is set to true
+    And Setting replica-auto-balance is set to best-effort
+
+    # 2. Create 3-replica v1 volume and write data
+    When Create volume 0 with    size=1Gi    numberOfReplicas=3    dataEngine=v1
+    And Attach volume 0 to node 0
+    And Wait for volume 0 healthy
+    And Write 512 Mi data to volume 0
+
+    # 3. Simulate real node outage: power off node 2
+    When Power off node 2
+    And Wait for volume 0 replica on node 2 failed
+
+    # 4. Replacement replica is rebuilt on surviving nodes (node 0/1) after replenishment interval:
+    #    volume becomes healthy with 3 running replicas
+    Then Volume 0 should have 3 running replicas
+    And Wait for volume 0 healthy
+
+    # 5. Recover node 2: node comes back online with the stopped replica remaining on it
+    When Power on node 2
+    And Wait for node 2 ready
+    And Wait for Longhorn node 2 up
+
+    # 6. Auto-balance detects imbalance, builds a 4th replica on node 2, then cleans up
+    #    the extra healthy replica on node 0/1. Reconcile must not fail on the stopped replica.
+    Then Wait for volume 0 healthy
+    And Volume 0 should have 1 running replicas on node 0
+    And Volume 0 should have 1 running replicas on node 1
+    And Volume 0 should have 1 running replicas on node 2
+    And Volume 0 should have 3 running replicas and no additional scheduling occurs
+    And Check volume 0 data is intact
+
+    # 7. Verify no manager sync failure due to missing instance manager in logs
+    And Run command and not expect output
+    ...    kubectl logs -n ${LONGHORN_NAMESPACE} -l app=longhorn-manager -c longhorn-manager --tail=-1 --since=10m
+    ...    instancemanager.longhorn.io \\"\\" not found
+
 Test Data Locality
     [Tags]    single-replica
     [Documentation]    Test that Longhorn builds a local replica on the engine node
     Given Create single replica volume 0 with replica on node 0    dataLocality=disabled    dataEngine=${DATA_ENGINE}
     When Attach volume 0 to node 1
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
     Then Volume 0 should have 0 running replicas on node 1
 
     When Update volume 0 data locality to best-effort
@@ -331,7 +384,7 @@ Test Unexpected Volume Detachment During Data Locality Maintenance
     And Volume 0 should have 0 running replicas on node 1
     And Volume 0 should have 0 running replicas on node 0
 
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
     And Detach volume 0 from node 2
     And Wait for volume 0 detached
     And Attach volume 0 to node 0
@@ -719,90 +772,92 @@ Test System Managed Components Node Selector
     And Uninstall Longhorn
     And Check all Longhorn CRD removed
 
-    ${LONGHORN_INSTALL_METHOD} =    Get Environment Variable    LONGHORN_INSTALL_METHOD    default=manifest
-    IF    '${LONGHORN_INSTALL_METHOD}' == 'helm'
-        Install Longhorn
-        ...    custom_cmd=yq -i '.defaultSettings.systemManagedComponentsNodeSelector = "kubernetes.io/hostname:${NODE_0}"' values.yaml
-    ELSE
-        ${manifest_cmd} =    Set Variable
-        ...    sed -i "/default-setting\\.yaml: |-/a\\${SPACE * 4}system-managed-components-node-selector: kubernetes.io/hostname:${NODE_0}" longhorn.yaml
-        Install Longhorn    custom_cmd=${manifest_cmd}
+    TRY
+        ${LONGHORN_INSTALL_METHOD} =    Get Environment Variable    LONGHORN_INSTALL_METHOD    default=manifest
+        IF    '${LONGHORN_INSTALL_METHOD}' == 'helm'
+            Install Longhorn
+            ...    custom_cmd=yq -i '.defaultSettings.systemManagedComponentsNodeSelector = "kubernetes.io/hostname:${NODE_0}"' values.yaml
+        ELSE
+            ${manifest_cmd} =    Set Variable
+            ...    sed -i "/default-setting\\.yaml: |-/a\\${SPACE * 4}system-managed-components-node-selector: kubernetes.io/hostname:${NODE_0}" longhorn.yaml
+            Install Longhorn    custom_cmd=${manifest_cmd}
+        END
+        And Enable v2 data engine and add block disks    wait=${False}
+
+        FOR    ${app}    IN    csi-attacher    csi-provisioner    csi-resizer    csi-snapshotter
+            Run command and wait for output
+            ...    kubectl get pods -n longhorn-system -l app=${app} -o jsonpath='{.items[*].spec.nodeName}'
+            ...    ${NODE_0}\\b
+            Run command until output is absent
+            ...    kubectl get pods -n longhorn-system -l app=${app} -o jsonpath='{.items[*].spec.nodeName}'
+            ...    ${NODE_1}\\b
+            Run command until output is absent
+            ...    kubectl get pods -n longhorn-system -l app=${app} -o jsonpath='{.items[*].spec.nodeName}'
+            ...    ${NODE_2}\\b
+        END
+
+        When Check v1 instance manager is running on node 0
+        Then Check v1 instance manager is not running on node 1
+        And Check v1 instance manager is not running on node 2
+        And Check v2 instance manager is running on node 0
+        And Check v2 instance manager is not running on node 1
+        And Check v2 instance manager is not running on node 2
+        And Run command and wait for output
+        ...    kubectl get pods -n longhorn-system -l longhorn.io/component=engine-image -o jsonpath='{.items[*].spec.nodeName}'
+        ...    ${NODE_0}\\b
+        And Run command until output is absent
+        ...    kubectl get pods -n longhorn-system -l longhorn.io/component=engine-image -o jsonpath='{.items[*].spec.nodeName}'
+        ...    ${NODE_1}\\b
+        And Run command until output is absent
+        ...    kubectl get pods -n longhorn-system -l longhorn.io/component=engine-image -o jsonpath='{.items[*].spec.nodeName}'
+        ...    ${NODE_2}\\b
+
+        When Setting system-managed-components-node-selector is set to kubernetes.io/hostname:${NODE_1}
+        FOR    ${app}    IN    csi-attacher    csi-provisioner    csi-resizer    csi-snapshotter
+            Run command and wait for output
+            ...    kubectl get pods -n longhorn-system -l app=${app} -o jsonpath='{.items[*].spec.nodeName}'
+            ...    ${NODE_1}\\b
+            Run command until output is absent
+            ...    kubectl get pods -n longhorn-system -l app=${app} -o jsonpath='{.items[*].spec.nodeName}'
+            ...    ${NODE_0}\\b
+            Run command until output is absent
+            ...    kubectl get pods -n longhorn-system -l app=${app} -o jsonpath='{.items[*].spec.nodeName}'
+            ...    ${NODE_2}\\b
+        END
+        And Check v1 instance manager is running on node 1
+        And Check v1 instance manager is not running on node 0
+        And Check v1 instance manager is not running on node 2
+        And Check v2 instance manager is running on node 1
+        And Check v2 instance manager is not running on node 0
+        And Check v2 instance manager is not running on node 2
+        And Run command and wait for output
+        ...    kubectl get pods -n longhorn-system -l longhorn.io/component=engine-image -o jsonpath='{.items[*].spec.nodeName}'
+        ...    ${NODE_1}\\b
+        And Run command until output is absent
+        ...    kubectl get pods -n longhorn-system -l longhorn.io/component=engine-image -o jsonpath='{.items[*].spec.nodeName}'
+        ...    ${NODE_0}\\b
+        And Run command until output is absent
+        ...    kubectl get pods -n longhorn-system -l longhorn.io/component=engine-image -o jsonpath='{.items[*].spec.nodeName}'
+        ...    ${NODE_2}\\b
+
+        When Create volume 0 with    numberOfReplicas=1    dataEngine=v1
+        And Attach volume 0 to node 1
+        And Wait for volume 0 healthy
+        And Write data to volume 0
+        Then Check volume 0 data is intact
+
+        When Create volume 1 with    numberOfReplicas=1    dataEngine=v2
+        And Attach volume 1 to node 1
+        And Wait for volume 1 healthy
+        And Write data to volume 1
+        Then Check volume 1 data is intact
+    FINALLY
+        # Restore the test environment to the default state
+        Given Setting deleting-confirmation-flag is set to true
+        And Uninstall Longhorn
+        And Check all Longhorn CRD removed
+        And Install Longhorn
     END
-    And Enable v2 data engine and add block disks    wait=${False}
-
-    FOR    ${app}    IN    csi-attacher    csi-provisioner    csi-resizer    csi-snapshotter
-        Run command and wait for output
-        ...    kubectl get pods -n longhorn-system -l app=${app} -o jsonpath='{.items[*].spec.nodeName}'
-        ...    ${NODE_0}
-        Run command until output is absent
-        ...    kubectl get pods -n longhorn-system -l app=${app} -o jsonpath='{.items[*].spec.nodeName}'
-        ...    ${NODE_1}
-        Run command until output is absent
-        ...    kubectl get pods -n longhorn-system -l app=${app} -o jsonpath='{.items[*].spec.nodeName}'
-        ...    ${NODE_2}
-    END
-
-    When Check v1 instance manager is running on node 0
-    Then Check v1 instance manager is not running on node 1
-    And Check v1 instance manager is not running on node 2
-    And Check v2 instance manager is running on node 0
-    And Check v2 instance manager is not running on node 1
-    And Check v2 instance manager is not running on node 2
-    And Run command and wait for output
-    ...    kubectl get pods -n longhorn-system -l longhorn.io/component=engine-image -o jsonpath='{.items[*].spec.nodeName}'
-    ...    ${NODE_0}
-    And Run command until output is absent
-    ...    kubectl get pods -n longhorn-system -l longhorn.io/component=engine-image -o jsonpath='{.items[*].spec.nodeName}'
-    ...    ${NODE_1}
-    And Run command until output is absent
-    ...    kubectl get pods -n longhorn-system -l longhorn.io/component=engine-image -o jsonpath='{.items[*].spec.nodeName}'
-    ...    ${NODE_2}
-
-    When Setting system-managed-components-node-selector is set to kubernetes.io/hostname:${NODE_1}
-    FOR    ${app}    IN    csi-attacher    csi-provisioner    csi-resizer    csi-snapshotter
-        Run command and wait for output
-        ...    kubectl get pods -n longhorn-system -l app=${app} -o jsonpath='{.items[*].spec.nodeName}'
-        ...    ${NODE_1}
-        Run command until output is absent
-        ...    kubectl get pods -n longhorn-system -l app=${app} -o jsonpath='{.items[*].spec.nodeName}'
-        ...    ${NODE_0}
-        Run command until output is absent
-        ...    kubectl get pods -n longhorn-system -l app=${app} -o jsonpath='{.items[*].spec.nodeName}'
-        ...    ${NODE_2}
-    END
-    And Check v1 instance manager is running on node 1
-    And Check v1 instance manager is not running on node 0
-    And Check v1 instance manager is not running on node 2
-    And Check v2 instance manager is running on node 1
-    And Check v2 instance manager is not running on node 0
-    And Check v2 instance manager is not running on node 2
-    And Run command and wait for output
-    ...    kubectl get pods -n longhorn-system -l longhorn.io/component=engine-image -o jsonpath='{.items[*].spec.nodeName}'
-    ...    ${NODE_1}
-    And Run command until output is absent
-    ...    kubectl get pods -n longhorn-system -l longhorn.io/component=engine-image -o jsonpath='{.items[*].spec.nodeName}'
-    ...    ${NODE_0}
-    And Run command until output is absent
-    ...    kubectl get pods -n longhorn-system -l longhorn.io/component=engine-image -o jsonpath='{.items[*].spec.nodeName}'
-    ...    ${NODE_2}
-
-    When Create volume 0 with    numberOfReplicas=1    dataEngine=v1
-    And Attach volume 0 to node 1
-    And Wait for volume 0 healthy
-    And Write data to volume 0
-    Then Check volume 0 data is intact
-
-    When Create volume 1 with    numberOfReplicas=1    dataEngine=v2
-    And Attach volume 1 to node 1
-    And Wait for volume 1 healthy
-    And Write data to volume 1
-    Then Check volume 1 data is intact
-
-    # Restore the test environment to the default state
-    Given Setting deleting-confirmation-flag is set to true
-    And Uninstall Longhorn
-    And Check all Longhorn CRD removed
-    And Install Longhorn
 
 Test Auto Balance Does Not Rebuild Replicas When Longhorn Manager Restarts
     [Tags]    auto-balance

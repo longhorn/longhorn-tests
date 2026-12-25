@@ -42,7 +42,7 @@ Create deployment ${deployment_id} with volume ${volume_id}
     create_deployment    ${deployment_name}   ${pvc_name}
 
 Create deployment ${deployment_id} using volume ${volume_id}
-    [Arguments]    ${num_replicaset}    ${wait}=${TRUE}
+    [Arguments]    ${num_replicaset}    ${wait}=${TRUE}    &{config}
 
     ${node_count} =    Set Variable    3
     IF    '${num_replicaset}' == 'max'
@@ -54,7 +54,7 @@ Create deployment ${deployment_id} using volume ${volume_id}
 
     ${claim_name} =    generate_name_with_suffix    volume    ${volume_id}
     ${deployment_name} =    generate_name_with_suffix    deployment    ${deployment_id}
-    create_deployment    ${deployment_name}    ${claim_name}   ${node_count}    wait=${wait}
+    create_deployment    ${deployment_name}    ${claim_name}   ${node_count}    wait=${wait}    &{config}
 
 Delete deployment ${deployment_id}
     ${deployment_name} =    generate_name_with_suffix    deployment    ${deployment_id}
@@ -82,12 +82,12 @@ Check deployment ${deployment_id} data in file ${file_name} is intact
 
 Check deployment ${deployment_id} works    
     ${deployment_name} =    generate_name_with_suffix    deployment    ${deployment_id}
-    write_workload_pod_random_data    ${deployment_name}    1024    random-data
+    write_workload_pod_random_data    ${deployment_name}    128    random-data
     check_workload_pod_data_checksum    ${deployment_name}    random-data
 
 Check all deployment ${deployment_id} replica pods are working
     ${deployment_name} =    generate_name_with_suffix    deployment    ${deployment_id}
-    write_and_check_all_workload_pod_random_data    ${deployment_name}    1024    random-data
+    write_and_check_all_workload_pod_random_data    ${deployment_name}    128    random-data
 
 Wait for deployment ${deployment_id} pods stable
     ${deployment_name} =    generate_name_with_suffix    deployment    ${deployment_id}
