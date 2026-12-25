@@ -66,6 +66,9 @@ run_longhorn_test(){
   yq e -i 'select(.spec.containers[0] != null).spec.containers[0].env += {"name": "K8S_DISTRO", "value": "'${TF_VAR_k8s_distro_name}'"}' "${LONGHORN_TESTS_MANIFEST_FILE_PATH}"
   # add os distro for ssh
   yq e -i 'select(.spec.containers[0] != null).spec.containers[0].env += {"name": "OS_DISTRO", "value": "'${DISTRO}'"}' "${LONGHORN_TESTS_MANIFEST_FILE_PATH}"
+  # the network stack (ipv4, ipv6, dual-stack-ipv4-first or dual-stack-ipv6-first) of the storage network
+  # pipeline, empty in other pipelines, which tells the tests which network attachment definitions to use
+  yq e -i 'select(.spec.containers[0] != null).spec.containers[0].env += {"name": "NETWORK_STACK", "value": "'${TF_VAR_network_stack}'"}' "${LONGHORN_TESTS_MANIFEST_FILE_PATH}"
 
   # for appco test
   yq e -i 'select(.spec.containers[0].env != null).spec.containers[0].env += {"name": "APPCO_TEST", "value": "'${APPCO_TEST}'"}' "${LONGHORN_TESTS_MANIFEST_FILE_PATH}"
@@ -270,6 +273,7 @@ run_longhorn_test_out_of_cluster(){
              -e LONGHORN_TRANSIENT_VERSION="${LONGHORN_TRANSIENT_VERSION}"\
              -e K8S_DISTRO="${TF_VAR_k8s_distro_name}"\
              -e OS_DISTRO="${DISTRO}"\
+             -e NETWORK_STACK="${TF_VAR_network_stack}"\
              -e BLOCK_DEV_PATH="${BLOCK_DEV_PATH}"\
              -e RUN_V2_INTERRUPT_MODE="${RUN_V2_INTERRUPT_MODE}"\
              --mount source="vol-${IMAGE_NAME}",target=/tmp \
