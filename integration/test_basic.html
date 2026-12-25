@@ -6385,9 +6385,9 @@ def test_settings(client):  # NOQA
             assert name+&#34; with invalid value &#34; in \
                    str(e.value)
             setting = client.update(setting, value=&#34;2&#34;)
-            assert setting.value == &#39;{&#34;v1&#34;:&#34;2&#34;,&#34;v2&#34;:&#34;2&#34;}&#39;
+            assert setting.value == &#39;{&#34;local&#34;:&#34;2&#34;,&#34;v1&#34;:&#34;2&#34;,&#34;v2&#34;:&#34;2&#34;}&#39;
             setting = client.by_id_setting(name)
-            assert setting.value == &#39;{&#34;v1&#34;:&#34;2&#34;,&#34;v2&#34;:&#34;2&#34;}&#39;
+            assert setting.value == &#39;{&#34;local&#34;:&#34;2&#34;,&#34;v1&#34;:&#34;2&#34;,&#34;v2&#34;:&#34;2&#34;}&#39;
 
         setting = client.update(setting, value=old_value)
         assert setting.value == old_value</code></pre>

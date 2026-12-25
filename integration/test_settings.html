@@ -397,9 +397,9 @@ def test_instance_manager_cpu_reservation(client, core_api):  # NOQA
     &#34;&#34;&#34;
     def set_guarantee_cpu_setting(value):
         if DATA_ENGINE == &#34;v1&#34;:
-            setting = &#39;{{&#34;v1&#34;:&#34;{}&#34;,&#34;v2&#34;:&#34;12&#34;}}&#39;.format(value)
+            setting = &#39;{{&#34;local&#34;:&#34;1&#34;,&#34;v1&#34;:&#34;{}&#34;,&#34;v2&#34;:&#34;12&#34;}}&#39;.format(value)
         elif DATA_ENGINE == &#34;v2&#34;:
-            setting = &#39;{{&#34;v1&#34;:&#34;12&#34;,&#34;v2&#34;:&#34;{}&#34;}}&#39;.format(value)
+            setting = &#39;{{&#34;local&#34;:&#34;1&#34;,&#34;v1&#34;:&#34;12&#34;,&#34;v2&#34;:&#34;{}&#34;}}&#39;.format(value)
         return setting
     instance_managers = client.list_instance_manager()
 
@@ -1306,6 +1306,7 @@ def test_setting_replica_count_update_via_configmap(client, core_api, request): 
                                   [SETTING_DEFAULT_REPLICA_COUNT],
                                   [
                                       json.dumps({
+                                          &#34;local&#34;: str(replica_count),
                                           &#34;v1&#34;: str(replica_count),
                                           &#34;v2&#34;: str(replica_count)
                                       }, separators=(&#39;,&#39;, &#39;:&#39;))
@@ -1317,6 +1318,7 @@ def test_setting_replica_count_update_via_configmap(client, core_api, request): 
                       [SETTING_DEFAULT_REPLICA_COUNT],
                       [
                           json.dumps({
+                              &#34;local&#34;: str(replica_count),
                               &#34;v1&#34;: str(replica_count),
                               &#34;v2&#34;: str(replica_count)
                           }, separators=(&#39;,&#39;, &#39;:&#39;))
