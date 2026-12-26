@@ -329,3 +329,30 @@ Test Backing Image Manager Reloaded After Disk Configuration Drift
     And Wait for volume 0 healthy
     And Write data to volume 0
     Then Check volume 0 data is intact
+
+Test No Unlimited Retry For Permanently Dead V1 Backing Image
+    [Documentation]    Validates that Longhorn stops endlessly retrying to recover a v1 backing
+    ...                image that lost all file copies and whose download URL is invalid.
+    ...
+    ...                1. Create a v1 backing image with 3 copies
+    ...                2. Change its download URL to an invalid one
+    ...                3. Remove the backing image files on all nodes so all copies are lost
+    ...                4. Wait for the recovery attempts to start and then give up
+    ...                5. Verify no backing image data source pod is retrying and the
+    ...                   longhorn-manager logs are no longer flooded with errors of the backing image
+    ...
+    ...                Issue: https://github.com/longhorn/longhorn/issues/14105
+    Given Create backing image bi-dead    url=https://longhorn-backing-image.s3-us-west-1.amazonaws.com/parrot.qcow2    dataEngine=v1    minNumberOfCopies=3
+    And Wait for all disk file status of backing image bi-dead are ready
+
+    When Update backing image bi-dead sourceParameters to {"url":"https://longhorn-backing-image.s3-us-west-1.amazonaws.com/non-existent-image.qcow2"}
+    And Remove backing image bi-dead files on node 0
+    And Remove backing image bi-dead files on node 1
+    And Remove backing image bi-dead files on node 2
+    # give the controller time to detect the loss and exhaust its retries
+    Then Sleep    300
+
+    ${error_count} =    Count longhorn manager error logs of backing image bi-dead in the last 120 seconds
+    Should Be True    ${error_count} <= 3
+    ...    msg=Longhorn is still flooding logs for the dead backing image bi-dead (${error_count} error/warning lines in 120s)
+    And Wait backing image data source pod terminated
