@@ -558,6 +558,11 @@ Check volume of ${workload_kind} ${workload_id} kept in attaching
         Sleep    ${RETRY_INTERVAL}
     END
 
+Pod events of ${workload_kind} ${workload_id} should not contain
+    [Arguments]    @{patterns}
+    ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    check_workload_pod_events_not_contain    ${workload_name}    @{patterns}
+
 Check volume of ${workload_kind} ${workload_id} kept in detached
     ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}
     ${volume_name} =    get_workload_volume_name    ${workload_name}

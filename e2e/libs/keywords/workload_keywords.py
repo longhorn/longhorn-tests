@@ -9,6 +9,8 @@ from node import Node
 
 from persistentvolumeclaim import PersistentVolumeClaim
 
+from event.event import get_events
+
 from utility.utility import get_retry_count_and_interval
 from utility.utility import pod_exec
 from utility.utility import get_longhorn_namespace
@@ -261,6 +263,23 @@ class workload_keywords:
 
         logging(f'Checking checksum for file {file_name} in workload {workload_name}')
         check_workload_pod_data_checksum(expected_checksum, workload_name, file_name)
+
+    def check_workload_pod_events_not_contain(self, workload_name, *patterns, namespace="default"):
+        """Assert no event of the workload's pods (including already deleted
+        pods) has a message containing any of the given patterns."""
+        events = get_events(namespace=namespace,
+                            field_selector="involvedObject.kind=Pod")
+        matched = []
+        for event in events:
+            pod_name = event.get("involvedObject", {}).get("name", "")
+            if not pod_name.startswith(f"{workload_name}-"):
+                continue
+            message = event.get("message", "")
+            logging(f"Pod {pod_name} event {event.get('reason')}: {message}")
+            if any(pattern.lower() in message.lower() for pattern in patterns):
+                matched.append(f"{pod_name} {event.get('reason')}: {message}")
+        assert not matched, \
+            f"Found events of workload {workload_name} pods containing {patterns}:\n" + "\n".join(matched)
 
     def keep_writing_workload_pod_data(self, workload_name):
         pod_name = get_workload_pod_names(workload_name)[0]

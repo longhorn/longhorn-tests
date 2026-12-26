@@ -283,6 +283,43 @@ Test Large Volume Replica Rebuilding Resilience
     And Wait for volume 0 healthy
     And Check volume 0 data is intact
 
+Test NodeStageVolume Does Not Format Existing Volume During Data Path Failure
+    [Tags]    csi    xfs
+    [Documentation]    Test that NodeStageVolume does not run mkfs on an existing volume
+    ...                when its data path is temporarily unavailable.
+    ...                Issue: https://github.com/longhorn/longhorn/issues/14042
+    ...
+    ...                Test Steps:
+    ...                1. Create an XFS volume, attach it to a deployment and write data.
+    ...                2. Disconnect the network of the instance managers on all nodes
+    ...                   so that the engine loses all replicas and the volume keeps
+    ...                   going through the fault -> salvage -> reattach cycle.
+    ...                3. While the data path is broken, repeatedly delete the workload
+    ...                   pod so kubelet keeps retrying NodeStageVolume.
+    ...                4. After the network is recovered, the volume should become healthy
+    ...                   and the workload should run again.
+    ...                5. The workload pod events should never contain a filesystem format
+    ...                   attempt (format of disk / mkfs), and the data should be intact.
+    Given Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}    fsType=xfs
+    And Create persistentvolumeclaim 0    sc_name=longhorn-test
+    And Create deployment 0 with persistentvolumeclaim 0
+    And Wait for volume of deployment 0 healthy
+    And Write 100 MB data to file data.txt in deployment 0
+
+    When Disconnect network of ${DATA_ENGINE} instance manager on node 0 for 240 seconds without waiting
+    And Disconnect network of ${DATA_ENGINE} instance manager on node 1 for 240 seconds without waiting
+    And Disconnect network of ${DATA_ENGINE} instance manager on node 2 for 240 seconds without waiting
+    FOR    ${i}    IN RANGE    5
+        And Delete pod of deployment 0    wait=${False}
+        And Sleep    30
+    END
+    And Sleep    60
+
+    Then Wait for volume of deployment 0 healthy
+    And Wait for deployment 0 pods stable
+    And Pod events of deployment 0 should not contain    format of disk    mkfs
+    And Check deployment 0 data in file data.txt is intact
+
 Test Replica Rebuild Survives Lost TCP Keepalive Response
     [Tags]    replica-rebuilding    v1
     [Documentation]    Test that losing replies on an idle FileSend connection does not cancel an active replica rebuild.
