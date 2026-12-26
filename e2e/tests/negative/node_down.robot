@@ -190,3 +190,35 @@ Test Backing Image On Two Nodes Down
     And Delete volume 0
     And Delete volume 1
     And Delete backing image bi-down
+
+Test Instance Manager Not Dropped From Controller Queue After Node Power Loss
+    [Tags]    auto-salvage
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/14505
+    ...
+    ...                After a hard power off and power on of a node, longhorn-manager may start
+    ...                reconciling the instance manager before its gRPC server on port 8500 is
+    ...                listening. The instance manager is then dropped from the controller queue
+    ...                after the max retries, and auto-salvage of the faulted volumes is delayed
+    ...                by about 60 seconds.
+    ...
+    ...                1. Create a v1 volume with 1 replica and a StatefulSet using it, then write data.
+    ...                2. Repeat ${LOOP_COUNT} times (the issue reproduces about once every 3 boots):
+    ...                   a. Hard power off the volume node and power it on again.
+    ...                   b. Wait for the volume to be auto-salvaged and become healthy.
+    ...                   c. Verify the data is intact.
+    ...                3. Verify longhorn-manager logs never contain
+    ...                   "Dropping Longhorn instance manager out of the queue" after test start.
+    Given Setting auto-salvage is set to true
+    And Create storageclass longhorn-test with    numberOfReplicas=1    dataEngine=${DATA_ENGINE}
+    And Create statefulset 0 using RWO volume with longhorn-test storageclass
+    And Write 100 MB data to file data in statefulset 0
+    And Get test start time
+
+    FOR    ${i}    IN RANGE    ${LOOP_COUNT}
+        When Power off volume node of statefulset 0
+        And Power on off nodes
+        Then Wait for longhorn ready
+        And Wait for statefulset 0 pods stable
+        And Check statefulset 0 data in file data is intact
+        And Any app=longhorn-manager Pods Log Should Not Have Dropping Longhorn instance manager out of the queue After Test Start
+    END
