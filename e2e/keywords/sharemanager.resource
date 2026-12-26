@@ -3,6 +3,7 @@ Documentation       ShareManager Keywords
 
 Library             ../libs/keywords/common_keywords.py
 Library             ../libs/keywords/sharemanager_keywords.py
+Resource            persistentvolumeclaim.resource
 
 *** Variables ***
 
@@ -54,6 +55,14 @@ Wait for sharemanager pod of ${workload_kind} ${workload_id} running
     ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}
     ${volume_name} =    get_workload_volume_name    ${workload_name}
     wait_for_share_manager_pod_running    ${volume_name}
+
+Delete sharemanager pod of persistentvolumeclaim ${claim_id}
+    ${volume_name} =    Get volume name of persistentvolumeclaim ${claim_id}
+    delete_sharemanager_pod    ${volume_name}
+
+Wait for sharemanager pod of persistentvolumeclaim ${claim_id} recreation
+    ${volume_name} =    Get volume name of persistentvolumeclaim ${claim_id}
+    wait_for_sharemanager_pod_recreation    ${volume_name}
 
 Wait for sharemanager of volume ${volume_name} running
     wait_for_share_manager_pod_running    ${volume_name}

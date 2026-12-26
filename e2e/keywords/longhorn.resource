@@ -319,6 +319,9 @@ Any ${label_selector} Pods Log Should Have ${expect_log} In Container ${containe
 Any ${label_selector} Pods Log Should Not Have ${expect_log} After Test Start
     verify_pods_log_after_time_not_contains    ${label_selector}    ${expect_log}    ${test_start_time}
 
+Any ${label_selector} Pods Log Should Not Have ${expect_log} In Container ${container} After Test Start
+    verify_pods_log_after_time_not_contains    ${label_selector}    ${expect_log}    ${test_start_time}    container=${container}
+
 Delete Longhorn node ${node_id}
     ${node_name} =    get_node_by_index    ${node_id}
     delete_longhorn_node    ${node_name}
