@@ -55,6 +55,28 @@ Force Drain Volume Node While Replica Rebuilding
         And Check deployment 1 data in file data.txt is intact
     END
 
+Drain Node With Strict-Local Volume
+    [Arguments]    ${DRAIN_POLICY}
+    Given Setting node-drain-policy is set to ${DRAIN_POLICY}
+    And Setting skip-strict-local-volume-eviction-on-node-drain is set to true
+    And Create storageclass longhorn-test with    numberOfReplicas=1    dataLocality=strict-local    dataEngine=${DATA_ENGINE}
+    And Create persistentvolumeclaim 0    volume_type=RWO    sc_name=longhorn-test
+    And Create deployment 0 with persistentvolumeclaim 0
+    And Wait for volume of deployment 0 healthy
+    And Write 256 MB data to file data.txt in deployment 0
+
+    ${workload_name} =    generate_name_with_suffix    deployment    0
+    ${volume_name} =    get_workload_volume_name    ${workload_name}
+    ${volume_node} =    get_volume_node    ${volume_name}
+    ${instance_manager_name} =    get_instance_manager_on_node    ${volume_node}
+    When Force drain volume of deployment 0 volume node
+    Then Check PDB not exist    instance_manager=${instance_manager_name}
+
+    When Uncordon the drained node
+    And Wait for volume of deployment 0 attached and healthy
+    And Wait for deployment 0 pods stable
+    Then Check deployment 0 data in file data.txt is intact
+
 Force Drain Replica Node While Replica Rebuilding
     [Arguments]    ${RWX_VOLUME_FAST_FAILOVER}
     Given Setting rwx-volume-fast-failover is set to ${RWX_VOLUME_FAST_FAILOVER}
@@ -177,6 +199,27 @@ Drain Node Without Force
     And Wait for volume of deployment 0 attached to another node and degraded
     And Check ${DATA_ENGINE} instance manager is not running on drained node
     Then Check deployment 0 data in file data.txt is intact
+
+Test Drain Node With Strict-Local Volume With Block For Eviction Policy
+    [Documentation]    Verify that a node hosting a strict-local volume replica can be drained
+    ...    when skip-strict-local-volume-eviction-on-node-drain is enabled.
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/8753
+    ...
+    ...    1. Set node-drain-policy to block-for-eviction.
+    ...    2. Enable skip-strict-local-volume-eviction-on-node-drain.
+    ...    3. Create a strict-local volume with 1 replica and attach it to a workload pod.
+    ...    4. Run kubectl drain --ignore-daemonsets --delete-emptydir-data on the node hosting the replica.
+    ...    5. Verify the drain finishes instead of hanging on the instance manager pod,
+    ...       the strict-local replica is not evicted, and the instance manager PDB is removed.
+    ...    6. Uncordon the node and verify the volume recovers and data is intact.
+    Drain Node With Strict-Local Volume    block-for-eviction
+
+Test Drain Node With Strict-Local Volume With Block For Eviction If Contains Last Replica Policy
+    [Documentation]    Same as above with node-drain-policy block-for-eviction-if-contains-last-replica.
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/8753
+    Drain Node With Strict-Local Volume    block-for-eviction-if-contains-last-replica
 
 Test Kubectl Drain Nodes For PVC/PV/LHV Is Created Through Longhorn API
     [Documentation]    Test kubectl drain nodes for PVC/PV/LHV is created through Longhorn API
