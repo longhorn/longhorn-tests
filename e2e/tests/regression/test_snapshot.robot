@@ -286,3 +286,65 @@ Test Allow Snapshots Removal During Trim With Filesystem XFS
 
 Test Allow Snapshots Removal During Trim With Filesystem EXT4
     Test Allow Snapshots Removal During Trim    FILESYSTEM=ext4
+
+Test Snapshot Concurrency Limiter Skips Stopped V1 Engines
+    [Tags]    snapshot-purge
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/14872
+    ...    Verify the snapshot concurrency limiter skips stopped V1 engines while
+    ...    checking other engines during a snapshot purge.
+    ...    1. Create and detach a V1 volume, then verify its engine is stopped
+    ...       with an empty current image and IP and port 0.
+    ...    2. Start a snapshot purge on a different V1 volume.
+    ...    3. Verify Longhorn Manager does not log probe failures for the stopped engine.
+    IF    '${DATA_ENGINE}' == 'v2'
+        Skip    This test case validates the V1 snapshot concurrency limiter
+    END
+
+    Given Setting snapshot-heavy-task-concurrent-limit is set to 1
+    And Setting disable-snapshot-purge is set to false
+    And Create volume 0    dataEngine=v1
+    And Attach volume 0
+    And Wait for volume 0 healthy
+    And Detach volume 0
+    And Wait for volume 0 detached
+
+    ${stopped_volume_name}=    Generate Name With Suffix    volume    0
+    ${stopped_engine_name}=    Run command
+    ...    kubectl get engines.longhorn.io -n ${LONGHORN_NAMESPACE} -l longhornvolume=${stopped_volume_name} -o jsonpath='{.items[0].metadata.name}'
+    Should Not Be Empty    ${stopped_engine_name}
+
+    ${engine_state}=    Run command
+    ...    kubectl get engines.longhorn.io -n ${LONGHORN_NAMESPACE} ${stopped_engine_name} -o jsonpath='{.status.currentState}'
+    Should Be Equal    ${engine_state}    stopped
+    ${engine_image}=    Run command
+    ...    kubectl get engines.longhorn.io -n ${LONGHORN_NAMESPACE} ${stopped_engine_name} -o jsonpath='{.status.currentImage}'
+    Should Be Empty    ${engine_image}
+    ${engine_ip}=    Run command
+    ...    kubectl get engines.longhorn.io -n ${LONGHORN_NAMESPACE} ${stopped_engine_name} -o jsonpath='{.status.ip}'
+    Should Be Empty    ${engine_ip}
+    ${engine_port}=    Run command
+    ...    kubectl get engines.longhorn.io -n ${LONGHORN_NAMESPACE} ${stopped_engine_name} -o jsonpath='{.status.port}'
+    Should Be Equal As Integers    ${engine_port}    0
+
+    And Create volume 1    dataEngine=v1
+    And Attach volume 1
+    And Wait for volume 1 healthy
+    And Write 2 GB data to volume 1
+    And Create snapshot 0 of volume 1
+    And Write 2 GB data to volume 1
+    And Create snapshot 1 of volume 1
+    And Write 2 GB data to volume 1
+    And Create snapshot 2 of volume 1
+
+    And Get test start time
+    When Delete snapshot 1 of volume 1
+    And Purge volume 1 snapshot    wait=False
+    And Wait for snapshot purge for volume 1 start
+    Then Any app=longhorn-manager Pods Log Should Not Have
+    ...    Failed to get purge status for engine ${stopped_engine_name}
+    ...    After Test Start
+    And Any app=longhorn-manager Pods Log Should Not Have
+    ...    Failed to get CLI API version for engine ${stopped_engine_name}
+    ...    After Test Start
+
+    And Wait for snapshot purge for volume 1 completed
