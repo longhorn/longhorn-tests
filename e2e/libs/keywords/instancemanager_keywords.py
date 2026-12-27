@@ -124,3 +124,21 @@ class instancemanager_keywords:
                 continue
 
         assert False, f"Disk size in instance manager pod {instance_manager_name} does not contain {expected_size}"
+
+    def record_instance_manager_pods(self, data_engine="v1"):
+        self.instancemanager.record_instance_manager_pods(data_engine)
+
+    def wait_for_instance_manager_cpu_resized_in_place(self, data_engine="v1"):
+        self.instancemanager.wait_for_instance_manager_cpu_resized_in_place(data_engine)
+
+    def check_instance_manager_cpu_not_changed(self, data_engine="v1"):
+        self.instancemanager.check_instance_manager_cpu_not_changed(data_engine)
+
+    def wait_for_instance_manager_cpu_resized_by_recreation(self, data_engine="v1"):
+        self.instancemanager.wait_for_instance_manager_cpu_resized_by_recreation(data_engine)
+
+    def wait_for_instance_manager_resizing_event(self, data_engine="v1", reason="Resizing"):
+        self.instancemanager.wait_for_instance_manager_resizing_event(data_engine, reason)
+
+    def get_kubernetes_minor_version(self):
+        return self.instancemanager.get_kubernetes_minor_version()

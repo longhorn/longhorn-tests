@@ -150,6 +150,20 @@ Check ${engine_type} instance manager is not running on node ${node_id}
 Check instance manager pods of data engine ${data_engine} did not restart
     check_all_instance_managers_not_restart    data_engine=${data_engine}
 
+Record ${data_engine} instance manager pods
+    record_instance_manager_pods    ${data_engine}
+
+Wait for ${data_engine} instance manager pods resized in place without disruption
+    wait_for_instance_manager_cpu_resized_in_place    ${data_engine}
+    wait_for_instance_manager_resizing_event    ${data_engine}    Resizing
+    Check instance manager pods of data engine ${data_engine} did not restart
+
+Check ${data_engine} instance manager pods are not resized nor restarted
+    check_instance_manager_cpu_not_changed    ${data_engine}
+
+Wait for ${data_engine} instance manager pods recreated with new cpu request
+    wait_for_instance_manager_cpu_resized_by_recreation    ${data_engine}
+
 Check ${data_engine} instance manager pods recreated
     wait_all_instance_managers_recreated    ${data_engine}
 

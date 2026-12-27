@@ -102,6 +102,96 @@ class Base:
                 time.sleep(self.retry_count)
                 assert False, f"Unexpected instance manager restart: {pod}"
 
+    def get_instance_manager_pod_resources(self, data_engine="v1"):
+        label_selector = f"longhorn.io/component=instance-manager,longhorn.io/data-engine={data_engine}"
+        resources = {}
+        for pod in list_pods(constant.LONGHORN_NAMESPACE, label_selector):
+            status = pod.status.container_statuses[0] if pod.status.container_statuses else None
+            actual = None
+            if status is not None and status.resources and status.resources.requests:
+                actual = status.resources.requests.get("cpu")
+            resources[pod.metadata.name] = {
+                "uid": pod.metadata.uid,
+                "restart_count": status.restart_count if status else None,
+                "spec_cpu": pod.spec.containers[0].resources.requests.get("cpu"),
+                "actual_cpu": actual,
+            }
+        return resources
+
+    def record_instance_manager_pods(self, data_engine="v1"):
+        if not hasattr(self, "recorded_instance_manager_pods"):
+            self.recorded_instance_manager_pods = {}
+        self.recorded_instance_manager_pods[data_engine] = self.get_instance_manager_pod_resources(data_engine)
+        logging(f"Recorded {data_engine} instance manager pods: {self.recorded_instance_manager_pods[data_engine]}")
+
+    def wait_for_instance_manager_cpu_resized_in_place(self, data_engine="v1"):
+        # CPU request must change on every pod (spec and actual in status), while
+        # the pod UID and restart count stay the same (no disruption).
+        before = self.recorded_instance_manager_pods[data_engine]
+        after = {}
+        for i in range(self.retry_count):
+            after = self.get_instance_manager_pod_resources(data_engine)
+            assert set(after) == set(before), \
+                f"{data_engine} instance manager pods were recreated: before={before}, after={after}"
+            done = True
+            for name, new in after.items():
+                old = before[name]
+                assert new["uid"] == old["uid"] and new["restart_count"] == old["restart_count"], \
+                    f"{data_engine} instance manager {name} was disrupted: before={old}, after={new}"
+                if new["spec_cpu"] == old["spec_cpu"] or new["spec_cpu"] != new["actual_cpu"]:
+                    done = False
+            if done:
+                logging(f"{data_engine} instance managers resized in place: {after}")
+                self.recorded_instance_manager_pods[data_engine] = after
+                return
+            logging(f"Waiting for {data_engine} instance managers resized in place, retry ({i}) ...")
+            time.sleep(self.retry_interval)
+        assert False, f"Timeout waiting for {data_engine} instance managers resized in place: {after}"
+
+    def check_instance_manager_cpu_not_changed(self, data_engine="v1"):
+        # Used while volumes are attached and a non-resizable change is pending.
+        before = self.recorded_instance_manager_pods[data_engine]
+        for i in range(self.retry_count):
+            after = self.get_instance_manager_pod_resources(data_engine)
+            assert after == before, \
+                f"{data_engine} instance managers unexpectedly changed: before={before}, after={after}"
+            time.sleep(self.retry_interval)
+
+    def wait_for_instance_manager_cpu_resized_by_recreation(self, data_engine="v1"):
+        before = self.recorded_instance_manager_pods[data_engine]
+        old_uids = {p["uid"] for p in before.values()}
+        after = {}
+        for i in range(self.retry_count):
+            after = self.get_instance_manager_pod_resources(data_engine)
+            if len(after) == len(before) and all(
+                    p["uid"] not in old_uids and p["spec_cpu"] == p["actual_cpu"] for p in after.values()):
+                logging(f"{data_engine} instance managers recreated: {after}")
+                self.recorded_instance_manager_pods[data_engine] = after
+                return
+            logging(f"Waiting for {data_engine} instance managers recreated, retry ({i}) ...")
+            time.sleep(self.retry_interval)
+        assert False, f"Timeout waiting for {data_engine} instance managers recreated: {after}"
+
+    def wait_for_instance_manager_resizing_event(self, data_engine="v1", reason="Resizing"):
+        core_api = client.CoreV1Api()
+        names = set(self.get_instance_manager_pod_resources(data_engine))
+        missing = names
+        for i in range(self.retry_count):
+            events = core_api.list_namespaced_event(
+                constant.LONGHORN_NAMESPACE,
+                field_selector="involvedObject.kind=InstanceManager").items
+            seen = {e.involved_object.name for e in events if e.reason == reason}
+            missing = names - seen
+            if not missing:
+                return
+            logging(f"Waiting for {reason} events on {missing}, retry ({i}) ...")
+            time.sleep(self.retry_interval)
+        assert False, f"Timeout waiting for {reason} events on {missing}"
+
+    def get_kubernetes_minor_version(self):
+        info = client.VersionApi().get_code()
+        return int("".join(ch for ch in info.minor if ch.isdigit()))
+
     def check_instance_manager_existence_on_node(self, node_name, engine_type="v1", exist=True):
         longhorn_client = get_longhorn_client()
         worker_nodes = self.node.list_node_names_by_role("worker")
