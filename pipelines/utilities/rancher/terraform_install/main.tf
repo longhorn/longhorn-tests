@@ -2,7 +2,7 @@ terraform {
   required_providers {
     rancher2 = {
       source  = "rancher/rancher2"
-      version = "~> 8.5.0"
+      version = "~> 15.3.0"
     }
   }
 }
@@ -21,18 +21,23 @@ resource "rancher2_catalog_v2" "longhorn_repo" {
   git_branch = var.rancher_chart_git_branch
 }
 
-# wait for longhorn repo synced before fetching the longhorn chart
-resource "time_sleep" "wait_60_seconds" {
+resource "rancher2_cluster_sync" "local" {
+  cluster_id = "local"
+
+  # Wait until all catalog repositories are downloaded and active.
+  wait_catalogs = true
+
+  # Confirm the cluster remains active across two checks.
+  state_confirm = 2
+
   depends_on = [
     rancher2_catalog_v2.longhorn_repo
   ]
-
-  create_duration = "60s"
 }
 
 resource "null_resource" "wait_for_rancher_webhook" {
   depends_on = [
-    time_sleep.wait_60_seconds
+    rancher2_cluster_sync.local
   ]
 
   provisioner "local-exec" {
