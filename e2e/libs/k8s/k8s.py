@@ -89,9 +89,11 @@ def set_node_region(node_name, region_name=""):
         res = subprocess_exec_cmd(exec_cmd)
 
 
-def drain_node(node_name):
+def drain_node(node_name, timeout=None):
+    if timeout is None:
+        timeout, _ = get_retry_count_and_interval()
     exec_cmd = ["kubectl", "drain", node_name, "--ignore-daemonsets", "--delete-emptydir-data"]
-    res = subprocess_exec_cmd(exec_cmd)
+    res = subprocess_exec_cmd(exec_cmd, timeout=float(timeout))
 
 def force_drain_node(node_name, timeout=None):
     if timeout is None:

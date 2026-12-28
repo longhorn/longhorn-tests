@@ -292,6 +292,17 @@ Wait for volume of ${workload_kind} ${workload_id} attached to the original node
     wait_for_volume_degraded    ${volume_name}
     wait_for_volume_attached_to_node    ${volume_name}    ${last_volume_node}
 
+Wait for volume of ${workload_kind} ${workload_id} replica on the original node stopped
+    ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    ${volume_name} =    get_workload_volume_name    ${workload_name}
+    wait_for_replica_stopped    ${volume_name}    ${last_volume_node}
+
+Wait for volume of ${workload_kind} ${workload_id} attached to the original node and healthy
+    ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    ${volume_name} =    get_workload_volume_name    ${workload_name}
+    wait_for_volume_healthy    ${volume_name}
+    wait_for_volume_attached_to_node    ${volume_name}    ${last_volume_node}
+
 Wait for volume of ${workload_kind} ${workload_id} attached to another node and degraded
     ${workload_name} =   generate_name_with_suffix    ${workload_kind}    ${workload_id}
     ${volume_name} =    get_workload_volume_name    ${workload_name}
