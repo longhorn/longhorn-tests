@@ -1,12 +1,17 @@
-from utility.utility import logging, get_retry_count_and_interval
+from utility.constant import BLOCK_PVC_VOLUME_DEVICE_PATH
+from utility.utility import logging, get_retry_count_and_interval, pod_exec
 from node_exec import NodeExec
+from replica import Replica
 from workload.pod import wait_for_pod_status
 
 from kubernetes import client
 from kubernetes.stream import stream
 
+import json
 import re
 import time
+
+LOOP_BACKING_FILE_DIR = "/var/lib/longhorn-tests"
 
 # Matches the timing portion of dd's stderr report. Handles both:
 # - GNU coreutils dd: "65536 bytes (66 kB, 64 KiB) copied, 0.000123456 s, 531 MB/s"
@@ -245,3 +250,104 @@ class io_keywords:
         cmd = f"wipefs -a {block_device_path}"
         NodeExec(node_name).issue_cmd(cmd)
         logging(f"Successfully wiped signatures from {block_device_path}")
+
+    def setup_loop_block_device(self, node_name, name, size="4G"):
+        """
+        Create a file-backed loop device on the node and return its path.
+
+        A loop device reports a write back cache, so every FLUSH it receives
+        is counted in /sys/block/loopN/stat. The node's real disk may report
+        write through, in which case the kernel never sends it a FLUSH.
+        """
+        backing_file = f"{LOOP_BACKING_FILE_DIR}/{name}.img"
+        cmd = (f"mkdir -p {LOOP_BACKING_FILE_DIR} && "
+               f"truncate -s {size} {backing_file} && "
+               f"losetup --find --show {backing_file}")
+        loop_path = NodeExec(node_name).issue_cmd(cmd).strip()
+        if not re.fullmatch(r"/dev/loop\d+", loop_path):
+            raise Exception(f"Failed to set up a loop device from {backing_file} on node {node_name}: {loop_path}")
+
+        write_cache = self.get_block_device_write_cache(loop_path, node_name)
+        if write_cache != "write back":
+            raise Exception(f"Loop device {loop_path} on node {node_name} reports '{write_cache}' write cache, "
+                            f"so its flush counter cannot observe FLUSH requests")
+
+        logging(f"Set up loop device {loop_path} from {backing_file} on node {node_name}")
+        return loop_path
+
+    def cleanup_loop_block_device(self, node_name, name):
+        backing_file = f"{LOOP_BACKING_FILE_DIR}/{name}.img"
+        logging(f"Detaching loop devices backed by {backing_file} on node {node_name}")
+        cmd = (f"for dev in $(losetup -j {backing_file} | cut -d: -f1); do losetup -d $dev; done; "
+               f"rm -f {backing_file}")
+        NodeExec(node_name).issue_cmd(cmd)
+
+    def get_block_device_write_cache(self, device_path, node_name):
+        cmd = f"cat /sys/block/$(basename $(readlink -f {device_path}))/queue/write_cache"
+        return NodeExec(node_name).issue_cmd(cmd).strip()
+
+    def get_block_device_flush_count(self, device_path, node_name):
+        """Return the number of FLUSH requests the device completed, field 16 of /sys/block/<dev>/stat."""
+        cmd = f"awk '{{print $16}}' /sys/block/$(basename $(readlink -f {device_path}))/stat"
+        output = NodeExec(node_name).issue_cmd(cmd).strip()
+        if not output.isdigit():
+            raise Exception(f"Failed to read the flush count of {device_path} on node {node_name}: {output}")
+        return int(output)
+
+    def get_replica_disk_flush_counts(self, volume_name):
+        """Return {node_name: flush count} for the disk behind each replica of the volume."""
+        counts = {}
+        for replica in Replica().get(volume_name, node_name=None):
+            node_name = replica["spec"]["nodeID"]
+            disk_path = replica["spec"]["diskPath"]
+            counts[node_name] = self.get_block_device_flush_count(disk_path, node_name)
+        logging(f"Replica disk flush counts of volume {volume_name}: {counts}")
+        return counts
+
+    def run_fdatasync_fio_in_pod(self, pod_name, runtime_sec, namespace="default"):
+        """
+        Run 4k random writes with one fdatasync per write against the block
+        volume in the pod and return the number of fdatasyncs issued.
+        """
+        retry_count, retry_interval = get_retry_count_and_interval()
+        for _ in range(retry_count):
+            if pod_exec(pod_name, namespace, "command -v fio").strip():
+                break
+            time.sleep(retry_interval)
+        else:
+            raise AssertionError(f"fio is not available in pod {pod_name}")
+
+        fio_cmd = (f"fio --name=fdatasync --filename={BLOCK_PVC_VOLUME_DEVICE_PATH} "
+                   f"--rw=randwrite --bs=4k --iodepth=1 --direct=1 --fdatasync=1 "
+                   f"--time_based --runtime={runtime_sec} --output-format=json")
+        output = pod_exec(pod_name, namespace, fio_cmd)
+        # fio may print warnings before the JSON document.
+        json_start = output.find("{")
+        if json_start < 0:
+            raise AssertionError(f"fio produced no JSON output in pod {pod_name}: {output}")
+        job = json.loads(output[json_start:])["jobs"][0]
+        if job["error"] != 0:
+            raise AssertionError(f"fio reported error {job['error']} in pod {pod_name}, "
+                                 f"so the fdatasync count is not reliable")
+        # fio issues the fdatasync as the I/O after each write, so when the
+        # runtime expires between the two the write count is one higher than
+        # the fdatasync count. Use fio's own count of sync operations.
+        fdatasyncs = job["sync"]["total_ios"]
+        logging(f"fio issued {fdatasyncs} fdatasyncs in pod {pod_name} over {runtime_sec} seconds")
+        return fdatasyncs
+
+    def assert_flush_counts_follow_fdatasyncs(self, before, after, fdatasyncs, min_ratio=1.0):
+        """
+        Every replica disk must have completed at least min_ratio FLUSH
+        requests per fdatasync. A FLUSH that is acknowledged without
+        reaching the disk leaves the counter at its idle rate.
+        """
+        assert fdatasyncs > 0, "fio issued no fdatasyncs"
+        assert set(before) == set(after), \
+            f"Replica nodes changed during the fio run: before {sorted(before)}, after {sorted(after)}"
+        for node_name, count_before in before.items():
+            delta = after[node_name] - count_before
+            logging(f"Replica disk on node {node_name} completed {delta} flushes for {fdatasyncs} fdatasyncs")
+            assert delta >= fdatasyncs * min_ratio, \
+                f"Replica disk on node {node_name} completed {delta} flushes for {fdatasyncs} fdatasyncs, " \
+                f"expected at least {min_ratio} per fdatasync"
