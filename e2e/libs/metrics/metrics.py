@@ -106,6 +106,14 @@ def find_longhorn_metric_samples(metric_name, node_name=None):
     return samples
 
 
+def get_longhorn_metric_value(metric_name, node_name, metric_label):
+    label_filter = json.loads(metric_label)
+    for sample in find_longhorn_metric_samples(metric_name, node_name):
+        if all(sample.labels.get(k) == v for k, v in label_filter.items()):
+            return sample.value
+    return None
+
+
 def check_longhorn_metric(metric_name, node_name=None, metric_label=None, expected_value=None):
     logging(f"Checking longhorn metric {locals()}")
     samples = find_longhorn_metric_samples(metric_name, node_name)

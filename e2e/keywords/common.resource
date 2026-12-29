@@ -157,6 +157,8 @@ Set up test environment
     start_node_monitoring
     IF     "${DATA_ENGINE}" == "v2"
         Enable v2 data engine and add block disks
+    ELSE IF    "${DATA_ENGINE}" == "local"
+        update_setting    local-data-engine    true
     END
 
 Cleanup test resources

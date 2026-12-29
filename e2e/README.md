@@ -146,7 +146,7 @@ pip install -r requirements.txt
 LOCAL_ENGINE_NODE=worker-1 LOCAL_ENGINE_DISK_PATH=/dev/vdc \
   ./run.sh -i "local-engine" -v DATA_ENGINE:local
 
-# the multi-device and disk validation tests need a second disposable disk:
+# the multi-device and disk validation tests need a second disposable disk of a similar size:
 LOCAL_ENGINE_NODE=worker-1 LOCAL_ENGINE_DISK_PATH=/dev/vdc \
   LOCAL_ENGINE_SECOND_DISK_PATH=/dev/vdd \
   ./run.sh -t "Test Local Engine Multi-Device Volume Group" -v DATA_ENGINE:local

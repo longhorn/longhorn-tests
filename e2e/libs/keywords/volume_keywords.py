@@ -653,6 +653,16 @@ class volume_keywords:
         volume = self.volume.get(volume_name)
         return volume['status']['actualSize']
 
+    def wait_for_volume_actual_size(self, volume_name, size):
+        size = convert_size_to_bytes(size)
+        for i in range(self.retry_count):
+            actual_size = self.get_volume_actual_size(volume_name)
+            logging(f"Waiting for volume {volume_name} actual size ({actual_size}) to be {size} ... ({i})")
+            if actual_size == size:
+                return
+            time.sleep(self.retry_interval)
+        assert False, f"Failed to wait for volume {volume_name} actual size to be {size}"
+
     def wait_for_volume_actual_size_less_than(self, volume_name, size):
         size = convert_size_to_bytes(size)
         for i in range(self.retry_count):

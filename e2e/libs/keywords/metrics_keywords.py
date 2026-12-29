@@ -1,9 +1,12 @@
+import json
 import time
 
 from node import Node
 from metrics.metrics import get_metrics, get_node_metrics, check_longhorn_metric, find_longhorn_metric_samples
+from metrics.metrics import get_longhorn_metric_value
 from metrics.metrics import get_longhorn_components_memory_cpu_usage
 from metrics.metrics import check_longhorn_components_memory_cpu_usage
+from utility.utility import get_longhorn_client
 from utility.utility import get_retry_count_and_interval
 from utility.utility import logging
 
@@ -71,6 +74,39 @@ class metrics_keywords:
                 return
             time.sleep(self.retry_interval)
         assert False, f"Longhorn metric {metric_name} is not present on node {node_name}"
+
+    def wait_for_longhorn_metric_with_label_present(self, metric_name, node_name, metric_label):
+        for i in range(self.retry_count):
+            logging(f"Waiting for longhorn metric {metric_name}:{metric_label} present on node {node_name} ... ({i})")
+            if get_longhorn_metric_value(metric_name, node_name, metric_label) is not None:
+                return
+            time.sleep(self.retry_interval)
+        assert False, f"Longhorn metric {metric_name}:{metric_label} is not present on node {node_name}"
+
+    def wait_for_longhorn_metric_positive(self, metric_name, node_name, metric_label):
+        for i in range(self.retry_count):
+            value = get_longhorn_metric_value(metric_name, node_name, metric_label)
+            logging(f"Waiting for longhorn metric {metric_name}:{metric_label} on node {node_name} positive, currently it's {value} ... ({i})")
+            if value is not None and value > 0:
+                return
+            time.sleep(self.retry_interval)
+        assert False, f"Longhorn metric {metric_name}:{metric_label} on node {node_name} is not positive: {value}"
+
+    def wait_for_disk_storage_metrics_match_node(self, node_name, disk_name):
+        for i in range(self.retry_count):
+            disk = get_longhorn_client().by_id_node(node_name)["disks"][disk_name]
+            expected = {
+                "longhorn_disk_capacity_bytes": disk["storageMaximum"],
+                "longhorn_disk_usage_bytes": disk["storageMaximum"] - disk["storageAvailable"],
+                "longhorn_disk_reservation_bytes": disk["storageReserved"],
+            }
+            metric_label = json.dumps({"disk": disk_name})
+            actual = {name: get_longhorn_metric_value(name, node_name, metric_label) for name in expected}
+            logging(f"Waiting for storage metrics of disk {disk_name} on node {node_name} {actual} to be {expected} ... ({i})")
+            if expected["longhorn_disk_capacity_bytes"] > 0 and actual == expected:
+                return
+            time.sleep(self.retry_interval)
+        assert False, f"Storage metrics of disk {disk_name} on node {node_name} are {actual}, expected {expected}"
 
     def get_longhorn_components_memory_cpu_usage(self):
         get_longhorn_components_memory_cpu_usage()

@@ -62,9 +62,9 @@ Create volume ${volume_id} with
     create_volume   ${volume_name}    &{config}
 
 Create volume ${volume_id} with should fail
-    [Arguments]    &{config}
+    [Arguments]    ${expected_error}=*    &{config}
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
-    Run Keyword And Expect Error    *    create_volume    ${volume_name}    &{config}
+    Run Keyword And Expect Error    ${expected_error}    create_volume    ${volume_name}    &{config}
 
 Create DR volume ${volume_id} from backup ${backup_id} of volume ${source_volume_id}
     [Arguments]    &{config}
