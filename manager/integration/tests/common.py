@@ -3108,7 +3108,7 @@ def get_nvmf_ip(nvmf):
 
     # Port is always after the last colon for both IPv4 and IPv6
     last_colon_idx = host_port.rfind(':')
-    ip = host_port[:last_colon_idx]
+    ip = host_port[:last_colon_idx].strip('[]')
 
     # Validate it's a valid IP address
     ipaddress.ip_address(ip)
