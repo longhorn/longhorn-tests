@@ -227,6 +227,26 @@ class Rest(Base):
             time.sleep(self.retry_interval)
         assert error, f"Expected backup from volume {volume_name} error, but it's {volume}"
 
+    def wait_for_backup_error_with_message(self, volume_name, expected_error_msg):
+        matched = False
+        err_msg = ""
+        state = ""
+        for i in range(self.retry_count):
+            logging(f"Waiting for backup from volume {volume_name} error with message ... ({i})")
+            volume = self.volume.get(volume_name)
+            for backup in volume.backupStatus:
+                state = backup.state
+                err_msg = backup.error or ""
+                if state == "Error" and expected_error_msg in err_msg:
+                    matched = True
+                    break
+                elif state == "Completed":
+                    assert False, f"Backup of volume {volume_name} completed without error, expected Error with '{expected_error_msg}'"
+            if matched:
+                break
+            time.sleep(self.retry_interval)
+        assert matched, f"Expected backup from volume {volume_name} to fail with '{expected_error_msg}', but state is '{state}' and error is '{err_msg}'"
+
     def list(self, volume_name):
         if not volume_name:
             backup_volumes = get_longhorn_client().list_backupVolume().data

@@ -730,3 +730,194 @@ Test Volume Detach During Backup Creation
     And Attach volume 2
     And Wait for volume 2 healthy
     Then Check volume 2 data is backup 1 of volume 0
+
+Test Backup Error When Snapshot Purged During Backup - Prune
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/14724
+    ...
+    ...    Verify that deleting and purging a snapshot during its backup causes
+    ...    the backup to fail with 'of the backup chain changed during the backup'
+    ...    in prune scenario (volume head overwrites snapshot data, punching holes).
+    ...
+    ...    Snapshot chain:
+    ...    - head (overwrites) -> snapshot 0
+    ...
+    ...    Test Steps:
+    ...    - 1. Create a v1 volume (3 GiB, 1 replica) and attach it.
+    ...    - 2. Write 2 GB random data to volume 0 (offset 0 to 2048 MB).
+    ...    - 3. Create snapshot 0 of volume 0.
+    ...    - 4. Write 2 GB random data again to volume head without creating a snapshot,
+    ...         so that volume head completely overlaps snapshot 0 (prune condition).
+    ...    - 5. Start an asynchronous backup of snapshot 0.
+    ...    - 6. Wait for the backup to be in progress (> 0% progress).
+    ...    - 7. While the backup is running, delete snapshot 0 and purge volume 0 snapshots.
+    ...    - 8. Verify the backup ends in Error state with error message containing:
+    ...         'of the backup chain changed during the backup'.
+    [Tags]    snapshot
+    Skip If    '${DATA_ENGINE}' == 'v2'    reason=This case applies to v1 data engine only. 
+    Given Create volume 0 with    size=3Gi    numberOfReplicas=1    dataEngine=${DATA_ENGINE}
+    And Attach volume 0
+    And Wait for volume 0 healthy
+    And Write 2 GB data to volume 0
+    And Create snapshot 0 of volume 0
+    And Write 2 GB data to volume 0
+
+    When Create async backup 0 from snapshot 0 for volume 0
+    And Wait for volume 0 backup to be in progress
+    And Delete snapshot 0 of volume 0
+    And Purge volume 0 snapshot
+    Then Wait for backup of volume 0 failed with chain changed error
+
+Test Backup Error When Snapshot Purged During Backup - Coalesce
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/14724
+    ...
+    ...    Verify that deleting and purging a snapshot during its backup causes
+    ...    the backup to fail with 'of the backup chain changed during the backup'
+    ...    in coalesce scenario (child snapshot coalesced into target snapshot).
+    ...
+    ...    Snapshot chain:
+    ...    - head -> snapshot 1 -> snapshot 0
+    ...
+    ...    Test Steps:
+    ...    - 1. Create a v1 volume (3 GiB, 1 replica) and attach it.
+    ...    - 2. Write 2 GB random data to volume 0 (offset 0 to 2048 MB).
+    ...    - 3. Create snapshot 0 of volume 0.
+    ...    - 4. Write 128 MB random data at offset 1920 MB (covering the last 128 MB
+    ...         of the 2048 MB region: from 1920 to 2048 MB).
+    ...    - 5. Create snapshot 1 (child snapshot of snapshot 0).
+    ...    - 6. Start an asynchronous backup of snapshot 0.
+    ...    - 7. Wait for the backup to be in progress (> 0% progress).
+    ...    - 8. While the backup is running, delete snapshot 0 and purge volume 0 snapshots
+    ...         (coalescing snapshot 1 data into snapshot 0 file).
+    ...    - 9. Verify the backup ends in Error state with error message containing:
+    ...         'of the backup chain changed during the backup'.
+    [Tags]    snapshot
+    Skip If    '${DATA_ENGINE}' == 'v2'    reason=This case applies to v1 data engine only.
+    Given Create volume 0 with    size=3Gi    numberOfReplicas=1    dataEngine=${DATA_ENGINE}
+    And Attach volume 0
+    And Wait for volume 0 healthy
+    And Write 2 GB data to volume 0
+    And Create snapshot 0 of volume 0
+    And Write 128 MB data to volume 0 at offset 1920
+    And Create snapshot 1 of volume 0
+
+    When Create async backup 0 from snapshot 0 for volume 0
+    And Wait for volume 0 backup to be in progress
+    And Delete snapshot 0 of volume 0
+    And Purge volume 0 snapshot
+    Then Wait for backup of volume 0 failed with chain changed error
+
+Test Backup Success When Snapshot Purged During Backup - Oldest Ancestor
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/14724
+    ...
+    ...    Verify that purging the oldest ancestor snapshot (which the backup
+    ...    reads most data from) during the backup does NOT cause the backup to fail.
+    ...
+    ...    Snapshot chain:
+    ...    - head -> x (snapshot 3) -> b (snapshot 2) -> m (snapshot 1) -> o (snapshot 0)
+    ...
+    ...    Test Steps:
+    ...    - 1. Create a v1 volume (3 GiB, 1 replica) and attach it.
+    ...    - 2. Write 2 GB random data to volume 0 (offset 0 to 2048 MB).
+    ...    - 3. Create snapshot 0 of volume 0 (ancestor snapshot o).
+    ...    - 4. Write 64 MB data at offset 0 (snapshot m).
+    ...    - 5. Create snapshot 1 of volume 0.
+    ...    - 6. Write 64 MB data at offset 64 (snapshot b).
+    ...    - 7. Create snapshot 2 of volume 0.
+    ...    - 8. Write 64 MB data at offset 128 (snapshot x, the backup target).
+    ...    - 9. Create snapshot 3 of volume 0.
+    ...    - 10. Record volume 0 checksum as checksum 0.
+    ...    - 11. Write 256 MB data at offset 0 to volume head without creating a snapshot.
+    ...    - 12. Start an asynchronous backup of snapshot 3 (snapshot x).
+    ...    - 13. Wait for the backup to be in progress (> 0% progress).
+    ...    - 14. While the backup is running, delete snapshot 0 (ancestor o) and purge volume 0 snapshot.
+    ...    - 15. Verify the backup completes successfully (exists in backup list).
+    ...    - 16. Restore the backup to volume 1 and verify its checksum matches checksum 0.
+    [Tags]    snapshot
+    Given Create volume 0 with    size=3Gi    numberOfReplicas=1    dataEngine=${DATA_ENGINE}
+    And Attach volume 0
+    And Wait for volume 0 healthy
+    And Write 2 GB data to volume 0
+    And Create snapshot 0 of volume 0
+    And Write 64 MB data to volume 0 at offset 0
+    And Create snapshot 1 of volume 0
+    And Write 64 MB data to volume 0 at offset 64
+    And Create snapshot 2 of volume 0
+    And Write 64 MB data to volume 0 at offset 128
+    And Create snapshot 3 of volume 0
+    And Record volume 0 checksum as checksum 0
+    And Write 256 MB data to volume 0 at offset 0
+
+    When Create async backup 0 from snapshot 3 for volume 0
+    And Wait for volume 0 backup to be in progress
+    And Delete snapshot 0 of volume 0
+    IF    "${DATA_ENGINE}" == "v1"
+        And Purge volume 0 snapshot
+    ELSE
+        # v2 volume purge status is always null
+        # so we can't monitor the purge status of a v2 volume to ensure the purge is completed
+        And Purge volume 0 snapshot    wait=False
+    END
+    Then Wait for backup 0 of volume 0 to exist in backup list
+
+    When Create volume 1 from backup 0 of volume 0    dataEngine=${DATA_ENGINE}
+    And Wait for volume 1 restoration from backup 0 of volume 0 completed
+    And Wait for volume 1 detached
+    And Attach volume 1
+    And Wait for volume 1 healthy
+    Then Check volume 1 checksum matches checksum 0
+
+Test Backup Success When Snapshot Purged During Backup - Parent Ancestor
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/14724
+    ...
+    ...    Verify that purging an older snapshot below the parent during the
+    ...    backup does NOT cause the backup to fail.
+    ...
+    ...    Snapshot chain:
+    ...    - head -> x (snapshot 2) -> b (snapshot 1) -> o (snapshot 0)
+    ...
+    ...    Test Steps:
+    ...    - 1. Create a v1 volume (3 GiB, 1 replica) and attach it.
+    ...    - 2. Write 2 GB random data to volume 0 (offset 0 to 2048 MB).
+    ...    - 3. Create snapshot 0 of volume 0 (ancestor snapshot o).
+    ...    - 4. Write 64 MB data at offset 0 (snapshot b).
+    ...    - 5. Create snapshot 1 of volume 0.
+    ...    - 6. Write 64 MB data at offset 64 (snapshot x, the backup target).
+    ...    - 7. Create snapshot 2 of volume 0.
+    ...    - 8. Record volume 0 checksum as checksum 0.
+    ...    - 9. Write 256 MB data at offset 0 to volume head without creating a snapshot.
+    ...    - 10. Start an asynchronous backup of snapshot 2 (snapshot x).
+    ...    - 11. Wait for the backup to be in progress (> 0% progress).
+    ...    - 12. While the backup is running, delete snapshot 0 (ancestor o) and purge volume 0 snapshot.
+    ...    - 13. Verify the backup completes successfully (exists in backup list).
+    ...    - 14. Restore the backup to volume 1 and verify its checksum matches checksum 0.
+    [Tags]    snapshot
+    Given Create volume 0 with    size=3Gi    numberOfReplicas=1    dataEngine=${DATA_ENGINE}
+    And Attach volume 0
+    And Wait for volume 0 healthy
+    And Write 2 GB data to volume 0
+    And Create snapshot 0 of volume 0
+    And Write 64 MB data to volume 0 at offset 0
+    And Create snapshot 1 of volume 0
+    And Write 64 MB data to volume 0 at offset 64
+    And Create snapshot 2 of volume 0
+    And Record volume 0 checksum as checksum 0
+    And Write 256 MB data to volume 0 at offset 0
+
+    When Create async backup 0 from snapshot 2 for volume 0
+    And Wait for volume 0 backup to be in progress
+    And Delete snapshot 0 of volume 0
+    IF    "${DATA_ENGINE}" == "v1"
+        And Purge volume 0 snapshot
+    ELSE
+        # v2 volume purge status is always null
+        # so we can't monitor the purge status of a v2 volume to ensure the purge is completed
+        And Purge volume 0 snapshot    wait=False
+    END
+    Then Wait for backup 0 of volume 0 to exist in backup list
+
+    When Create volume 1 from backup 0 of volume 0    dataEngine=${DATA_ENGINE}
+    And Wait for volume 1 restoration from backup 0 of volume 0 completed
+    And Wait for volume 1 detached
+    And Attach volume 1
+    And Wait for volume 1 healthy
+    Then Check volume 1 checksum matches checksum 0

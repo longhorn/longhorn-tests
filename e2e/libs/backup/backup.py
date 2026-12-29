@@ -98,6 +98,9 @@ class Backup(Base):
     def wait_for_backup_in_progress(self, volume_name):
         return self.backup.wait_for_backup_in_progress(volume_name)
 
+    def wait_for_backup_error_with_message(self, volume_name, expected_error_msg):
+        return self.backup.wait_for_backup_error_with_message(volume_name, expected_error_msg)
+
     def wait_for_backup_ready(self, backup_name):
         for i in range(self.retry_count):
             logging(f"Waiting for backup {backup_name} ready ... ({i})")

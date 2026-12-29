@@ -123,3 +123,11 @@ Verify no new backup created
 
 Delete all backups
     cleanup_backups
+
+Create async backup ${backup_id} from snapshot ${snapshot_id} for volume ${volume_id}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    create_backup    ${volume_name}    ${backup_id}    wait=${False}    snapshot_id=${snapshot_id}
+
+Wait for backup of volume ${volume_id} failed with chain changed error
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    wait_for_backup_error_with_message    ${volume_name}    of the backup chain changed during the backup
