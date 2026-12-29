@@ -19,7 +19,7 @@ Test Teardown    Cleanup test resources
 Stress Volume Node Filesystem When Replica Is Rebuilding
     Given Create volume 0 with    size=5Gi    numberOfReplicas=3    dataEngine=${DATA_ENGINE}
     And Attach volume 0
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
     And Stress filesystem of volume 0 volume node
 
     FOR    ${i}    IN RANGE    ${LOOP_COUNT}
@@ -33,7 +33,7 @@ Stress Volume Node Filesystem When Replica Is Rebuilding
 Stress Volume Node Filesystem When Volume Is Detaching and Attaching
     Given Create volume 0 with    size=5Gi    numberOfReplicas=3    dataEngine=${DATA_ENGINE}
     And Attach volume 0
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
     And Stress filesystem of volume 0 volume node
 
     FOR    ${i}    IN RANGE    ${LOOP_COUNT}

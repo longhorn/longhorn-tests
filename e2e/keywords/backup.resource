@@ -123,3 +123,7 @@ Verify no new backup created
 
 Delete all backups
     cleanup_backups
+
+Verify volume ${volume_id} has ${count} backups
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    verify_backup_count    ${volume_name}    ${{int($count)}}

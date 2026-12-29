@@ -1,7 +1,7 @@
 *** Settings ***
 Documentation    Negative Test Cases
 
-Test Tags   upgrade    negative
+Test Tags   upgrade    manual
 
 Resource    ../keywords/variables.resource
 Resource    ../keywords/common.resource

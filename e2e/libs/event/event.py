@@ -49,5 +49,5 @@ def get_events(namespace=constant.LONGHORN_NAMESPACE, field_selector=None, start
 
 def cleanup_events(namespace=constant.LONGHORN_NAMESPACE):
     logging(f"Cleaned up events in namespace {namespace}")
-    cmd = f"kubectl delete event -n {namespace} --all"
+    cmd = f"kubectl delete event -n {namespace} --all --wait=false"
     subprocess_exec_cmd(cmd, verbose=False)

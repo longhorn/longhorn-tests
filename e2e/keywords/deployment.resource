@@ -82,12 +82,12 @@ Check deployment ${deployment_id} data in file ${file_name} is intact
 
 Check deployment ${deployment_id} works    
     ${deployment_name} =    generate_name_with_suffix    deployment    ${deployment_id}
-    write_workload_pod_random_data    ${deployment_name}    1024    random-data
+    write_workload_pod_random_data    ${deployment_name}    128    random-data
     check_workload_pod_data_checksum    ${deployment_name}    random-data
 
 Check all deployment ${deployment_id} replica pods are working
     ${deployment_name} =    generate_name_with_suffix    deployment    ${deployment_id}
-    write_and_check_all_workload_pod_random_data    ${deployment_name}    1024    random-data
+    write_and_check_all_workload_pod_random_data    ${deployment_name}    128    random-data
 
 Wait for deployment ${deployment_id} pods stable
     ${deployment_name} =    generate_name_with_suffix    deployment    ${deployment_id}

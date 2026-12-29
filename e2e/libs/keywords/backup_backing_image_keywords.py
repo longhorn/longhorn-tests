@@ -17,5 +17,8 @@ class backup_backing_image_keywords:
     def wait_for_backup_backing_image_for_backing_image_ready(self, backing_image_name):
         self.backupbackingimage.wait_for_backup_backing_image_for_backing_image_ready(backing_image_name)
 
+    def get_backup_backing_image_url(self, backing_image_name):
+        return self.backupbackingimage.get_url_by_backing_image_name(backing_image_name)
+
     def cleanup_backup_backing_images(self):
         self.backupbackingimage.cleanup_backup_backing_images()

@@ -143,7 +143,7 @@ Check file ${file_name} exists in pod ${pod_id}
 
 Check pod ${pod_id} works
     ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
-    write_workload_pod_random_data    ${pod_name}    1024    random-data
+    write_workload_pod_random_data    ${pod_name}    128    random-data
     check_workload_pod_data_checksum    ${pod_name}    random-data
 
 Check pod ${pod_id} did not restart

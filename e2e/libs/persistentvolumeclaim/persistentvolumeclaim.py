@@ -66,7 +66,7 @@ class PersistentVolumeClaim():
             if wait_for_bound:
                 self.wait_for_pvc_phase(name, "Bound")
 
-    def delete(self, name, namespace='default'):
+    def delete(self, name, namespace='default', wait=True):
         try:
             self.core_v1_api.delete_namespaced_persistent_volume_claim(
                 name=name,
@@ -75,6 +75,10 @@ class PersistentVolumeClaim():
         except ApiException as e:
             assert e.status == 404, f"Unexpected error deleting PVC {name}: {e}"
 
+        if wait:
+            self.wait_for_deleted(name, namespace)
+
+    def wait_for_deleted(self, name, namespace='default'):
         deleted = False
         for _ in range(self.retry_count):
             if not self.is_exist(name, namespace):
