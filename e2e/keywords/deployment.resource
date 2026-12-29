@@ -137,3 +137,14 @@ Assert block device size in deployment pod for deployment ${deployment_id} is ${
     ${deployment_name} =    generate_name_with_suffix    deployment    ${deployment_id}
     ${pod_name} =    get_workload_pod_name    ${deployment_name}
     wait_for_block_device_size_in_pod    ${pod_name}    ${expected_bytes}
+
+Check deployment ${deployment_id} NFS mount nconnect is ${expected}
+    [Documentation]    ${expected} is the exact nconnect value, or none if nconnect must be absent.
+    ${pod_name} =    Get pod name of deployment ${deployment_id}
+    IF    '${expected}' == 'none'
+        Run command in pod default/${pod_name} and wait for output
+        ...    grep ' /data nfs4 ' /proc/mounts | grep -v 'nconnect='    nfs4
+    ELSE
+        Run command in pod default/${pod_name} and wait for output
+        ...    grep ' /data nfs4 ' /proc/mounts    nconnect=${expected}\[, ]
+    END
