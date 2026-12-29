@@ -33,11 +33,13 @@ from k8s.k8s import verify_csi_controller_publish_volume_latency
 from k8s.k8s import wait_for_node_ready
 from k8s.k8s import wait_for_node_down
 from k8s.k8s import get_csi_driver_storage_capacity
+from k8s.k8s import get_csi_storage_capacity
 
 from utility.utility import wait_for_cluster_ready
 
 from node import Node
 
+from utility.utility import get_retry_count_and_interval
 from utility.utility import logging
 from utility.utility import list_namespaced_pod
 import utility.constant as constant
@@ -225,6 +227,16 @@ class k8s_keywords:
         actual_value = get_csi_driver_storage_capacity(driver_name)
         assert actual_value == expected_value, f"Expected CSI driver {driver_name} storageCapacity to be {expected_value}, but got {actual_value}"
         return actual_value
+
+    def wait_for_csi_storage_capacity(self, storageclass_name, node_name):
+        retry_count, retry_interval = get_retry_count_and_interval()
+        for i in range(retry_count):
+            capacity = get_csi_storage_capacity(storageclass_name, node_name)
+            logging(f"Waiting for storageclass {storageclass_name} to advertise capacity on node {node_name}, currently {capacity} ... ({i})")
+            if capacity > 0:
+                return
+            time.sleep(retry_interval)
+        assert False, f"Storageclass {storageclass_name} advertises no capacity on node {node_name}"
 
     def wait_for_cluster_ready(self):
         logging("Waiting for all Kubernetes nodes to be ready")

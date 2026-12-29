@@ -532,6 +532,11 @@ Wait for rollout of ${workload_kind} ${workload_id} in namespace ${namespace} to
     ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
     rollout_status_workload    ${workload_kind}    ${workload_name}    ${namespace}
 
+Wait for volume of ${workload_kind} ${workload_id} actual size to be ${size}
+    ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    ${volume_name} =    get_workload_volume_name    ${workload_name}
+    wait_for_volume_actual_size    ${volume_name}    ${size}
+
 Volume of ${workload_kind} ${workload_id} actual size should be less than ${size}
     ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
     ${volume_name} =    get_workload_volume_name    ${workload_name}

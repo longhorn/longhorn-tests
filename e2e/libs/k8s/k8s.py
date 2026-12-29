@@ -6,6 +6,7 @@ import yaml
 
 from kubernetes import client
 from kubernetes.client.rest import ApiException
+from kubernetes.utils.quantity import parse_quantity
 
 from robot.libraries.BuiltIn import BuiltIn
 
@@ -586,6 +587,15 @@ def get_longhorn_component_resources_limit(component_name, component_type, names
             return {"requests": requests, "limits": limits}
 
     assert False, f"Container {component_name} not found in {component_type}/{component_name}"
+
+def get_csi_storage_capacity(storageclass_name, node_name):
+    capacities = client.StorageV1Api().list_csi_storage_capacity_for_all_namespaces().items
+    for capacity in capacities:
+        labels = (capacity.node_topology and capacity.node_topology.match_labels) or {}
+        if capacity.storage_class_name == storageclass_name and labels.get("kubernetes.io/hostname") == node_name:
+            return int(parse_quantity(capacity.capacity or "0"))
+    return 0
+
 
 def get_csi_driver_storage_capacity(driver_name="driver.longhorn.io"):
     cmd = [

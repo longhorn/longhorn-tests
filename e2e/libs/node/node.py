@@ -10,6 +10,7 @@ from utility.constant import DISK_BEING_SYNCING
 from utility.constant import NODE_UPDATE_RETRY_INTERVAL
 from utility.constant import DEFAULT_BLOCK_DISK_NAME
 import utility.constant as constant
+from utility.utility import get_cr
 from utility.utility import get_longhorn_client
 from utility.utility import get_retry_count_and_interval
 from utility.utility import logging
@@ -186,6 +187,7 @@ class Node:
         self.update_disks(node_name, node.disks)
 
         block_disk_deleted = False
+        deleted_lvm_disks = []
         disks = {}
         for disk_name, disk in iter(node.disks.items()):
             # do not delete block-disk if v2 data engine enabled
@@ -196,8 +198,13 @@ class Node:
             else:
                 if disk.diskType == "block":
                     block_disk_deleted = True
+                elif disk.diskType == "lvm":
+                    deleted_lvm_disks.append(disk_name)
                 logging(f"Removing disk {disk_name} from node {node_name}")
         self.update_disks(node_name, disks)
+
+        for disk_name in deleted_lvm_disks:
+            self.wait_for_disk_status_removed(node_name, disk_name)
 
         # for block type disks added by bdf (nvme disk driver)
         # disk deletion takes some time, wait the device show up on the host
@@ -686,19 +693,19 @@ class Node:
         node = get_longhorn_client().by_id_node(node_name)
         return node["disks"][disk_name]["conditions"][condition_type]
 
-    def wait_for_disk_condition(self, node_name, disk_name, condition_type, status, reason=None):
+    def wait_for_disk_condition(self, node_name, disk_name, condition_type, status, reason=None, message=""):
         condition = None
         for i in range(self.retry_count):
             try:
                 condition = self.get_disk_condition(node_name, disk_name, condition_type)
-                if condition["status"] == status and (reason is None or condition["reason"] == reason):
+                if condition["status"] == status and (reason is None or condition["reason"] == reason) and (not message or message in condition["message"]):
                     return
             except Exception as e:
                 logging(f"Getting disk {disk_name} {condition_type} condition on node {node_name} failed: {e}")
             logging(f"Waiting for disk {disk_name} on node {node_name} {condition_type} condition to be {status} "
-                    f"with reason {reason} ... ({i}), current condition: {condition}")
+                    f"with reason {reason} message {message} ... ({i}), current condition: {condition}")
             time.sleep(self.retry_interval)
-        assert False, f"Disk {disk_name} on node {node_name} {condition_type} condition did not become {status} with reason {reason}: {condition}"
+        assert False, f"Disk {disk_name} on node {node_name} {condition_type} condition did not become {status} with reason {reason} message {message}: {condition}"
 
     def check_disk_uuid_unchanged(self, node_name, disk_name, expected_uuid):
         uuid = self.get_disk_uuid(node_name, disk_name)
@@ -735,15 +742,38 @@ class Node:
                 return self.get_disk_uuid(node_name, disk_name)
         assert False, f"No disk is using path {self.DEFAULT_DISK_PATH}"
 
+    def wait_for_disk_status_removed(self, node_name, disk_name):
+        """The volume group of an lvm disk is removed after the disk leaves the node
+        spec. The disk status stays until then."""
+        for i in range(self.retry_count):
+            logging(f"Waiting for the status of disk {disk_name} on node {node_name} removed ... ({i})")
+            node = get_cr("longhorn.io", "v1beta2", constant.LONGHORN_NAMESPACE, "nodes", node_name)
+            if disk_name not in node["status"].get("diskStatus", {}):
+                return
+            time.sleep(self.retry_interval)
+        assert False, f"Waiting for the status of disk {disk_name} on node {node_name} removed failed: {node['status']}"
+
+    def wait_for_disk_used_storage(self, node_name, disk_name, used_size):
+        for i in range(self.retry_count):
+            disk = get_longhorn_client().by_id_node(node_name)["disks"][disk_name]
+            used = disk["storageMaximum"] - disk["storageAvailable"]
+            logging(f"Waiting for disk {disk_name} on node {node_name} used storage {used} >= {used_size} ... ({i})")
+            if disk["storageMaximum"] > 0 and used >= int(used_size):
+                return
+            time.sleep(self.retry_interval)
+        assert False, f"Disk {disk_name} on node {node_name} used storage did not reach {used_size}: {disk}"
+
     def delete_disk(self, disk_name, node_name):
         logging(f"Deleting disk {disk_name} from node {node_name}")
         node = get_longhorn_client().by_id_node(node_name)
         disks = {}
         target_disk_found = False
+        target_disk_type = None
 
         for name, disk in node.disks.items():
             if name == disk_name:
                 target_disk_found = True
+                target_disk_type = disk.diskType
                 logging(f"Disk {disk_name} (path={disk.path}) found and will be removed from update list")
                 continue
 
@@ -760,7 +790,10 @@ class Node:
             logging(f"Disk {disk_name} not found on node {node_name}, no deletion performed")
             return node
 
-        return self.update_disks(node_name, disks)
+        node = self.update_disks(node_name, disks)
+        if target_disk_type == "lvm":
+            self.wait_for_disk_status_removed(node_name, disk_name)
+        return node
 
     def wait_for_node_disks_schedulable(self, node_name, disk_type=None, expected_schedulable=True):
         """

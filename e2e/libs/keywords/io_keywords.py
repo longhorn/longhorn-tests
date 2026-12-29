@@ -1,4 +1,4 @@
-from utility.utility import logging, get_retry_count_and_interval
+from utility.utility import logging, get_retry_count_and_interval, pod_exec
 from node_exec import NodeExec
 from workload.pod import wait_for_pod_status
 
@@ -51,6 +51,27 @@ class io_keywords:
                 time.sleep(retry_interval)
 
         assert False, f"Failed to start fsync writer on pod {pod_name}"
+
+    def wait_for_fsync_writer_progress(self, pod_name, namespace="default"):
+        retry_count, retry_interval = get_retry_count_and_interval()
+        first_count = None
+        for i in range(retry_count):
+            try:
+                # dd reports "0 bytes copied" for a failed write
+                count = int(pod_exec(pod_name, namespace, "grep -c '^65536 bytes' /data/fsync_log"))
+                logging(f"Waiting for fsync writer in pod {pod_name} to progress from {first_count}, currently {count} writes ... ({i})")
+                if first_count is None:
+                    first_count = count
+                elif count > first_count:
+                    break
+            except Exception as e:
+                logging(f"Getting fsync writer progress in pod {pod_name} failed with error: {e}")
+            time.sleep(retry_interval)
+        else:
+            assert False, f"Fsync writer in pod {pod_name} made no progress after {first_count} writes"
+
+        errors = pod_exec(pod_name, namespace, "grep '^dd:' /data/fsync_log | tail -n 5")
+        assert not errors, f"Fsync writer in pod {pod_name} failed: {errors}"
 
     def get_max_fsync_latency(self, pod_name, namespace="default"):
         """

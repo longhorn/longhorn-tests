@@ -3,6 +3,7 @@ from datetime import datetime
 
 from kubernetes import client
 
+from lvm import LVM
 from node import Node
 
 from utility.utility import logging
@@ -14,6 +15,7 @@ class node_keywords:
 
     def __init__(self):
         self.node = Node()
+        self.lvm = LVM()
 
     def _get_nodes_periodic_snapshot_check_timestamps(self):
         nodes = client.CustomObjectsApi().list_namespaced_custom_object(
@@ -54,7 +56,7 @@ class node_keywords:
         logging(f"Mount device /dev/longhorn/{disk_name} on node {node_name}")
         return self.node.mount_disk(disk_name, node_name)
 
-    def add_disk(self, disk_name, node_name, type, path, wait=True):
+    def add_disk(self, disk_name, node_name, type, path, wait=True, provisioning_mode=None):
         logging(f"Adding {type} type disk {disk_name} {path} to node {node_name}")
         disk = {
             f"{disk_name}": {
@@ -63,7 +65,12 @@ class node_keywords:
                 "allowScheduling": True
             }
         }
+        if provisioning_mode:
+            disk[disk_name]["provisioningMode"] = provisioning_mode
         self.node.add_disk(node_name, disk, wait)
+        if type == "lvm" and wait:
+            self.node.wait_for_disk_schedulable(node_name, disk_name)
+            self.lvm.wait_for_volume_group(node_name, disk_name, path)
 
     def get_default_block_disk_path_on_node(self, node_name, disk_path):
         return self.node.get_default_block_disk_path(node_name, disk_path)
@@ -244,8 +251,11 @@ class node_keywords:
     def wait_for_disk_device_released(self, node_name, bdf):
         self.node.wait_for_disk_device_released(node_name, bdf)
 
-    def wait_for_disk_condition(self, node_name, disk_name, condition_type, status, reason=None):
-        self.node.wait_for_disk_condition(node_name, disk_name, condition_type, status, reason or None)
+    def wait_for_disk_condition(self, node_name, disk_name, condition_type, status, reason=None, message=""):
+        self.node.wait_for_disk_condition(node_name, disk_name, condition_type, status, reason or None, message)
+
+    def wait_for_disk_used_storage(self, node_name, disk_name, used_size):
+        self.node.wait_for_disk_used_storage(node_name, disk_name, used_size)
 
     def check_disk_uuid_unchanged(self, node_name, disk_name, expected_uuid):
         self.node.check_disk_uuid_unchanged(node_name, disk_name, expected_uuid)

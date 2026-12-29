@@ -228,6 +228,10 @@ Get Pod By Label Selector
     ${pods}=    get_pods_by_label_selector    ${label_selector}    ${namespace}
     RETURN    ${pods}
 
+Wait for storageclass ${storageclass_name} to advertise capacity on node ${node_id}
+    ${node_name} =    get_node_by_index    ${node_id}
+    wait_for_csi_storage_capacity    ${storageclass_name}    ${node_name}
+
 Check CSI driver storage capacity is ${expected_value}
     check_csi_driver_storage_capacity    ${expected_value}
 

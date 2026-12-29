@@ -46,6 +46,13 @@ Wipe block device ${block_device_path} on node ${node_id}
     ${node_name} =    get_node_by_index    ${node_id}
     wipe_block_device_signatures    ${block_device_path}    ${node_name}
 
+Wait for block devices ${block_device_paths} on node ${node_id} to have no signature
+    [Documentation]    ${block_device_paths} is one path, or several separated by ";".
+    ${devices} =    Evaluate    $block_device_paths.replace(";", " ")
+    Run command on node ${node_id} and wait for output
+    ...    signatures=$(wipefs --noheadings ${devices}) && [ -z "$signatures" ] && echo NO_SIGNATURE
+    ...    NO_SIGNATURE
+
 Start fsync writer on ${workload_kind} ${workload_id}
     [Documentation]    Start a background fsync writer that tracks max per-write latency in memory.
     ...    Returns the pod name the writer was started on, to be passed to
@@ -75,6 +82,13 @@ Start fsync writer on all ${workload_kind} ${workload_id} pods
         start_fsync_writer    ${pod_name}
     END
     RETURN    ${pod_names}
+
+Check fsync writer on ${workload_kind} ${workload_id} is making progress
+    [Documentation]    "Assert no IO stall" only looks at completed writes, so check first that
+    ...    writes still complete and that none has failed.
+    ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    ${pod_name} =    get_workload_pod_name    ${workload_name}
+    wait_for_fsync_writer_progress    ${pod_name}
 
 Assert no IO stall on pod ${pod_name} greater than ${threshold_sec} seconds
     assert_no_io_stall    ${pod_name}    ${threshold_sec}

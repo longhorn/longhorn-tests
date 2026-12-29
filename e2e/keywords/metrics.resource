@@ -17,6 +17,18 @@ Metric ${metric_name} value should be ${expected_value}
 Metric ${metric_name} value with label ${metric_label} should be ${expected_value}
     check_longhorn_metric    metric_name=${metric_name}    metric_label=${metric_label}    expected_value=${expected_value}
 
+Metric ${metric_name} with label ${metric_label} on node ${node_id} should be positive
+    ${node_name} =    get_node_by_index    ${node_id}
+    wait_for_longhorn_metric_positive    ${metric_name}    ${node_name}    ${metric_label}
+
+Metric ${metric_name} with label ${metric_label} on node ${node_id} should be present
+    ${node_name} =    get_node_by_index    ${node_id}
+    wait_for_longhorn_metric_with_label_present    ${metric_name}    ${node_name}    ${metric_label}
+
+Storage metrics of disk ${disk_name} on node ${node_id} should match the node status
+    ${node_name} =    get_node_by_index    ${node_id}
+    wait_for_disk_storage_metrics_match_node    ${node_name}    ${disk_name}
+
 There should be no ${metric_name} metric
     wait_for_longhorn_metric_absent    metric_name=${metric_name}
 

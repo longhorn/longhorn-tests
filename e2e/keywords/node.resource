@@ -218,8 +218,9 @@ Wait for node ${node_id} ${disk_type} disk unschedulable
     wait_for_node_disks_schedulable    ${node_name}    disk_type=${disk_type}    expected_schedulable=${False}
 
 Add ${disk_type} disk ${disk_name} to node ${node_id} with path ${mount_path}
+   [Arguments]    &{config}
    ${node_name} =    get_node_by_index    ${node_id}
-   add_disk    ${disk_name}    ${node_name}    ${disk_type}    ${mount_path}
+   add_disk    ${disk_name}    ${node_name}    ${disk_type}    ${mount_path}    &{config}
 
 Remove dir ${dir_path} on node ${node_id}
     ${node_name} =    get_node_by_index    ${node_id}
@@ -252,8 +253,11 @@ Wait for disk ${disk_name} on node ${node_id} schedulable
     wait_for_disk_schedulable    ${node_name}    ${disk_name}
 
 Get by-id device path for ${disk_path} on node ${node_id}
+    [Documentation]    To fall back to another kind of stable links, list them after the by-id ones in ${links}.
+    ...    lvm-pv-uuid links are not stable: they exist only while the device is a physical volume.
+    [Arguments]    ${links}=/dev/disk/by-id/*
     ${by_id_path} =    Run command on node    ${node_id}
-    ...    printf '%s' "$(for f in /dev/disk/by-id/*; do [ "$(readlink -f "$f")" = "$(readlink -f ${disk_path})" ] && echo "$f" && break; done)"
+    ...    printf '%s' "$(for f in ${links}; do case "$f" in */lvm-pv-uuid-*) continue;; esac; [ "$(readlink -f "$f")" = "$(readlink -f ${disk_path})" ] && echo "$f" && break; done)"
     RETURN    ${by_id_path}
 
 Record disk ${disk_name} uuid on node ${node_id}
@@ -262,9 +266,14 @@ Record disk ${disk_name} uuid on node ${node_id}
     Set Test Variable    ${recorded_disk_uuid}
 
 Wait for disk ${disk_name} on node ${node_id} ${condition_type} condition to be ${status}
-    [Arguments]    ${reason}=${EMPTY}
+    [Arguments]    ${reason}=${EMPTY}    ${message}=${EMPTY}
     ${node_name} =    get_node_by_index    ${node_id}
-    wait_for_disk_condition    ${node_name}    ${disk_name}    ${condition_type}    ${status}    ${reason}
+    wait_for_disk_condition    ${node_name}    ${disk_name}    ${condition_type}    ${status}    ${reason}    ${message}
+
+Wait for disk ${disk_name} on node ${node_id} to have at least ${size} used
+    ${node_name} =    get_node_by_index    ${node_id}
+    ${used_size} =    convert_size_to_bytes    ${size}
+    wait_for_disk_used_storage    ${node_name}    ${disk_name}    ${used_size}
 
 Check disk ${disk_name} on node ${node_id} still has the recorded uuid
     ${node_name} =    get_node_by_index    ${node_id}
