@@ -53,13 +53,8 @@ export LONGHORN_CLIENT_URL=http://localhost:8080
 1. To run backup related test cases, export `LONGHORN_BACKUPSTORE` and `LONGHORN_BACKUPSTORE_POLL_INTERVAL` environment variables:
 
 ```
-<<<<<<< HEAD
-export LONGHORN_BACKUPSTORE='s3://backupbucket@us-east-1/backupstore$minio-secret'
-export LONGHORN_BACKUPSTORE_POLL_INTERVAL=30
-=======
 export LONGHORN_BACKUPSTORE='s3://backupbucket@us-east-1/backupstore$rustfs-secret'
 export LONGHORN_BACKUPSTORE_POLL_INTERVAL=30s
->>>>>>> 6aff8e3 (feat: replace minio with rustfs)
 ```
 
 1. To run node shutdown/reboot related test cases, export `HOST_PROVIDER` environment variable and generate :
