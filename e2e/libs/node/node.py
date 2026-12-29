@@ -820,6 +820,8 @@ class Node:
             logging(f"Using cached block disk path {cached_path} for node {node_name}")
             return cached_path
 
+        disk_path = self.get_unused_disk_path(node_name) or disk_path
+
         cmd = (f'[ -d /dev/disk/by-id ] && for f in /dev/disk/by-id/*; do '
                f'[ "$(readlink -f "$f")" = "$(readlink -f {disk_path})" ] && echo "$f" && break; done; true')
         try:
@@ -832,6 +834,32 @@ class Node:
             return disk_path
         Node.block_disk_paths[node_name] = by_id_path
         return by_id_path
+
+    def get_unused_disk_path(self, node_name):
+        """
+        Return the path of a whole disk on the node that is not in use (no
+        partitions, no filesystem and not mounted), or "" if there is none.
+
+        Device names such as /dev/nvme1n1 are not stable across boots, the
+        root disk can be enumerated as nvme1n1 and the extra data disk as
+        nvme0n1. Therefore, look for the unused disk instead of trusting a
+        hardcoded name, so the root disk is never used as a block disk.
+        """
+        cmd = (
+            'for d in $(lsblk -dnpr -o NAME,TYPE | awk \'$2=="disk"{print $1}\'); do '
+            '[ "$(lsblk -nr -o NAME "$d" | wc -l)" -eq 1 ] || continue; '
+            '[ "$(lsblk -nr -o FSTYPE,MOUNTPOINT "$d" | tr -d "[:space:]")" = "" ] || continue; '
+            'echo "$d"; break; done; true'
+        )
+        try:
+            path = str(NodeExec(node_name).issue_cmd(cmd)).strip()
+        except Exception as e:
+            logging(f"Failed to find an unused disk on node {node_name}: {e}")
+            return ""
+
+        if not re.fullmatch(r"/dev/\S+", path):
+            return ""
+        return path
 
     def is_bdf_disk_path(self, disk_path):
         return re.match(constant.BDF_PATTERN, str(disk_path)) is not None

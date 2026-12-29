@@ -239,6 +239,7 @@ SETTING_BACKUP_CONCURRENT_LIMIT = "backup-concurrent-limit"
 SETTING_RESTORE_CONCURRENT_LIMIT = "restore-concurrent-limit"
 SETTING_V1_DATA_ENGINE = "v1-data-engine"
 SETTING_V2_DATA_ENGINE = "v2-data-engine"
+SETTING_LOCAL_DATA_ENGINE = "local-data-engine"
 SETTING_DATA_ENGINE_INTERRUPT_MODE = "data-engine-interrupt-mode-enabled"
 SETTING_ALLOW_EMPTY_NODE_SELECTOR_VOLUME = \
     "allow-empty-node-selector-volume"
@@ -254,10 +255,12 @@ BACKUP_COMPRESSION_METHOD_LZ4 = "lz4"
 BACKUP_COMPRESSION_METHOD_GZIP = "gzip"
 BACKUP_COMPRESSION_METHOD_NONE = "none"
 
-SNAPSHOT_DATA_INTEGRITY_DISABLED = "{\"v1\":\"disabled\",\"v2\":\"disabled\"}"
-SNAPSHOT_DATA_INTEGRITY_ENABLED = "{\"v1\":\"enabled\",\"v2\":\"enabled\"}"
+SNAPSHOT_DATA_INTEGRITY_DISABLED = \
+    "{\"local\":\"disabled\",\"v1\":\"disabled\",\"v2\":\"disabled\"}"
+SNAPSHOT_DATA_INTEGRITY_ENABLED = \
+    "{\"local\":\"enabled\",\"v1\":\"enabled\",\"v2\":\"enabled\"}"
 SNAPSHOT_DATA_INTEGRITY_FAST_CHECK = \
-    "{\"v1\":\"fast-check\",\"v2\":\"fast-check\"}"
+    "{\"local\":\"fast-check\",\"v1\":\"fast-check\",\"v2\":\"fast-check\"}"
 
 CSI_UNKNOWN = 0
 CSI_TRUE = 1
@@ -1837,6 +1840,8 @@ def cleanup_client():
 
     # cleanup test disks
     cleanup_test_disks(client)
+
+    cleanup_all_orphans(client)
 
     if recurring_job_feature_supported(client):
         cleanup_all_recurring_jobs(client)
@@ -6548,6 +6553,28 @@ def restore_backup_and_get_data_checksum(client, core_api, backup, pod,
                                      'default')
 
     return data_checksum, output, restore_pod_name
+
+
+def cleanup_all_orphans(client):
+    """
+    Clean up all orphans so the test cases that assert the orphan count are
+    not affected by the orphans left by the previous test cases.
+    :param client: The Longhorn client to use in the request.
+    """
+    if not hasattr(client, "list_orphan"):
+        return
+
+    for orphan in client.list_orphan():
+        # ignore the error when clean up, the orphan might be deleted already
+        try:
+            client.delete(orphan)
+        except Exception as e:
+            print(f"Failed to delete orphan {orphan.name}: {e}")
+
+    for _ in range(RETRY_COUNTS):
+        if len(client.list_orphan()) == 0:
+            return
+        time.sleep(RETRY_INTERVAL)
 
 
 def cleanup_all_support_bundles(client):

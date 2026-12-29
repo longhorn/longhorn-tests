@@ -79,7 +79,7 @@ Test Migration While Replica Rebuilding
     ${volume_name} =    Get volume name of persistentvolumeclaim 0
     When Attach volume ${volume_name} to node 0
     And Wait for volume ${volume_name} degraded
-    And Write data to volume ${volume_name}
+    And Write 2 GB data to volume ${volume_name}
 
     When Uncordon node 1
     And Uncordon node 2

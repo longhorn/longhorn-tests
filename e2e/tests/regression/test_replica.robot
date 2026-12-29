@@ -131,7 +131,7 @@ Test Replica Rebuilding Per Volume Limit
     And Create volume 0 with    numberOfReplicas=3    dataEngine=${DATA_ENGINE}
     And Attach volume 0
     And Wait for volume 0 healthy
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
 
     When Update volume 0 replica count to 5
     Then Only one replica rebuilding will start at a time for volume 0
@@ -294,7 +294,7 @@ Test Offline Replica Rebuilding Volume Status Condition
     And Create volume vol with    dataEngine=${DATA_ENGINE}
     And Attach volume vol
     And Wait for volume vol healthy
-    And Write data to volume vol
+    And Write 2 GB data to volume vol
     And Run command and not expect output
     ...    kubectl get volumes vol -n longhorn-system -oyaml
     ...    OfflineRebuildingInProgress
@@ -634,7 +634,7 @@ Test Snapshot Not Deleted During Replica Rebuilding
     And Create volume 0 with    numberOfReplicas=3    dataEngine=${DATA_ENGINE}
     And Attach volume 0
     And Wait for volume 0 healthy
-    And Write data to volume 0
+    And Write 2 GB data to volume 0
 
     FOR    ${node_id}    IN RANGE    3
         When Delete volume 0 replica on node ${node_id}
