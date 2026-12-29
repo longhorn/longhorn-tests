@@ -114,6 +114,15 @@ class node_keywords:
     def cleanup_node_labels(self):
         self.node.cleanup_node_labels()
 
+    def set_node_setting_group(self, node_name, group):
+        self.node.set_node_setting_group(node_name, group)
+
+    def remove_node_setting_group(self, node_name):
+        self.node.remove_node_setting_group(node_name)
+
+    def get_node_setting_group(self, node_name):
+        return self.node.get_node_setting_group(node_name)
+
     def cleanup_node_taints(self):
         self.node.cleanup_node_taints()
 

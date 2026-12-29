@@ -124,3 +124,23 @@ class instancemanager_keywords:
                 continue
 
         assert False, f"Disk size in instance manager pod {instance_manager_name} does not contain {expected_size}"
+
+    def wait_for_instance_manager_pod_spdk_cpumask(self, node_name, mask, engine_type="v2"):
+        logging(f"Waiting for {engine_type} instance manager pod on node {node_name} to have spdk cpumask {mask}")
+        self.instancemanager.wait_for_instance_manager_pod_spdk_cpumask(node_name, mask, engine_type)
+
+    def wait_for_instance_manager_pod_resource_requests(self, node_name, cpu, memory, engine_type="v2"):
+        logging(f"Waiting for {engine_type} instance manager pod on node {node_name} to have cpu request {cpu} and memory request {memory}")
+        self.instancemanager.wait_for_instance_manager_pod_resource_requests(node_name, cpu, memory, engine_type)
+
+    def wait_for_instance_manager_pod_env_contains(self, node_name, env_name, text, engine_type="v2"):
+        logging(f"Waiting for {engine_type} instance manager pod on node {node_name} env {env_name} to contain {text}")
+        self.instancemanager.wait_for_instance_manager_pod_env(node_name, env_name, contains=text, engine_type=engine_type)
+
+    def wait_for_instance_manager_pod_env_not_contains(self, node_name, env_name, text, engine_type="v2"):
+        logging(f"Waiting for {engine_type} instance manager pod on node {node_name} env {env_name} to not contain {text}")
+        self.instancemanager.wait_for_instance_manager_pod_env(node_name, env_name, not_contains=text, engine_type=engine_type)
+
+    def wait_for_instance_manager_pod_env_absent(self, node_name, env_name, engine_type="v2"):
+        logging(f"Waiting for {engine_type} instance manager pod on node {node_name} to have no env {env_name}")
+        self.instancemanager.wait_for_instance_manager_pod_env_absent(node_name, env_name, engine_type)
