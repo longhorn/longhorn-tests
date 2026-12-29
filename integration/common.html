@@ -5172,14 +5172,14 @@ provide a base set of Tags to work with in the tests.
 :return: A dictionary mapping a Node's ID to the Tags it has.</p></div>
 </dd>
 <dt id="tests.common.nvmf_login"><code class="name flex">
-<span>def <span class="ident">nvmf_login</span></span>(<span>nvmf)</span>
+<span>def <span class="ident">nvmf_login</span></span>(<span>nvmf, im_name)</span>
 </code></dt>
 <dd>
 <details class="source">
 <summary>
 <span>Expand source code</span>
 </summary>
-<pre><code class="python">def nvmf_login(nvmf):
+<pre><code class="python">def nvmf_login(nvmf, im_name):
     # Related commands are documented at:
     # https://github.com/longhorn/longhorn-tests/wiki/Connect-to-the-NVMf-frontend-volume # NOQA
     ip = get_nvmf_ip(nvmf)
@@ -5187,8 +5187,15 @@ provide a base set of Tags to work with in the tests.
     # NVMe Qualified Name
     nqn = get_nvmf_nqn(nvmf)
 
+    # Connect from the engine instance manager pod to reach the storage
+    # network IP. The NVMe device is shared through the host kernel.
     cmd_connect = f&#34;nvme connect -t tcp -a {ip} -s {port} -n {nqn}&#34;
-    subprocess.check_output(cmd_connect.split())
+    output = exec_instance_manager(
+        get_core_api_client(), im_name,
+        f&#34;{cmd_connect} 2&gt;&amp;1 &amp;&amp; echo NVME_CONNECTED&#34;
+    )
+    assert &#34;NVME_CONNECTED&#34; in output, \
+        f&#34;Failed to connect NVMf target {nqn}: {output}&#34;
     return wait_for_nvme_device()</code></pre>
 </details>
 <div class="desc"></div>
