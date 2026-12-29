@@ -38,6 +38,9 @@ class Backup(Base):
         latest_backup = self.backup.get_latest(volume_name)
         return latest_backup.url
 
+    def get_latest(self, volume_name):
+        return self.backup.get_latest(volume_name)
+
     def get_from_list(self, backup_list, backup_id):
         return self.backup.get_from_list(backup_list, backup_id)
 
@@ -152,3 +155,18 @@ class Backup(Base):
             logging(f"Snapshot {snap_name} does not exist as expected. Current snapshots for volume {volume_name}: {snap_names}")
             time.sleep(self.retry_count)
             assert False, f"Snapshot {snap_name} does not exist as expected. Current snapshots for volume {volume_name}: {snap_names}"
+
+    def get_by_name(self, backup_name):
+        return self.backup.get_by_name(backup_name)
+
+    def assert_backup_encryption_secret(self, backup_id, volume_name, expected_secret):
+        backup = self.get(backup_id, volume_name)
+        assert backup, f"Backup {backup_id} for volume {volume_name} not found"
+        actual_secret = getattr(backup, "backupEncryptionSecret", None)
+        crd = self.get_by_name(backup.name)
+        if crd and "status" in crd:
+            actual_secret = crd["status"].get("backupEncryptionSecret", actual_secret)
+        actual_norm = actual_secret if actual_secret else None
+        expected_norm = expected_secret if expected_secret else None
+        assert actual_norm == expected_norm, \
+            f"Expected backup {backup.name} encryption secret '{expected_secret}', but got '{actual_secret}'"
