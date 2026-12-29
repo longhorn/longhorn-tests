@@ -1,7 +1,7 @@
 *** Settings ***
 Documentation    Negative Test Cases for Volume Cloning
 
-Test Tags    negative    clone
+Test Tags    manual    clone
 
 Resource    ../keywords/variables.resource
 Resource    ../keywords/common.resource

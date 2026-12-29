@@ -6,6 +6,19 @@ Library    ../libs/keywords/snapshot_keywords.py
 Library    ../libs/keywords/csi_volume_snapshot_keywords.py
 
 *** Keywords ***
+Create snapshot CR with name ${snapshot_name} for volume ${volume_id}
+    ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
+    create_snapshot_cr    ${volume_name}    ${snapshot_name}
+
+Wait for snapshot CR ${snapshot_name} ready
+    wait_for_snapshot_cr_ready    ${snapshot_name}
+
+Delete snapshot CR with name ${snapshot_name}
+    delete_snapshot_cr_by_name    ${snapshot_name}
+
+Wait for snapshot CR ${snapshot_name} deleted
+    wait_for_snapshot_cr_deleted    ${snapshot_name}
+
 Create snapshot ${snapshot_id} of volume ${volume_id}
     ${snapshot_id}=  Convert To String  ${snapshot_id}
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}

@@ -31,7 +31,7 @@ variable "arch" {
 
 variable "os_distro_version" {
   type        = string
-  default     = "16-0"
+  default     = "16-1"
 }
 
 variable "aws_ami_sles_account_number" {

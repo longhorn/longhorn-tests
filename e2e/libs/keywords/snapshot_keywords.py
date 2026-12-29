@@ -1,4 +1,5 @@
 from snapshot import Snapshot
+from snapshot.crd import CRD
 
 from utility.utility import logging
 from utility.utility import get_retry_count_and_interval
@@ -14,6 +15,18 @@ class snapshot_keywords:
 
     def create_snapshot(self, volume_name, snapshot_id, waiting=True):
         self.snapshot.create(volume_name, snapshot_id, waiting)
+
+    def create_snapshot_cr(self, volume_name, snapshot_name):
+        CRD.create_snapshot_cr(volume_name, snapshot_name)
+
+    def wait_for_snapshot_cr_ready(self, snapshot_name):
+        CRD.wait_for_snapshot_cr_ready(snapshot_name)
+
+    def delete_snapshot_cr_by_name(self, snapshot_name):
+        CRD.delete_snapshot_cr_by_name(snapshot_name)
+
+    def wait_for_snapshot_cr_deleted(self, snapshot_name):
+        CRD.wait_for_snapshot_cr_deleted(snapshot_name)
 
     def create_snapshots_periodically(self, volume_name, interval, duration):
         return self.snapshot.create_periodically(volume_name, float(interval), float(duration))
