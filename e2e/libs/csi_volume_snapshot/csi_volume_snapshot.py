@@ -295,9 +295,13 @@ class CSIVolumeSnapshot:
                         break
 
     def force_delete_volumesnapshot(self, snapshot_name):
+        # Mark the object as deleting first (without blocking), so the
+        # snapshot-controller can't re-add finalizers, then strip the
+        # finalizers and wait for it to disappear with a bounded timeout.
         cmd = (
+            f"kubectl delete volumesnapshot {snapshot_name} --wait=false --ignore-not-found; "
             f"kubectl patch volumesnapshot {snapshot_name} --type=merge "
-            f"-p '{{\"metadata\":{{\"finalizers\":[]}}}}' "
-            f"| kubectl delete volumesnapshot {snapshot_name}"
+            f"-p '{{\"metadata\":{{\"finalizers\":[]}}}}' 2>/dev/null || true; "
+            f"kubectl wait --for=delete volumesnapshot/{snapshot_name} --timeout={self.retry_count}s"
         )
         return subprocess_exec_cmd(cmd)

@@ -41,7 +41,7 @@ Restore volume attached node is down
     Given Create volume 0 with    dataEngine=${DATA_ENGINE}    encrypted=${encrypted}
     And Attach volume 0
     And Wait for volume 0 healthy
-    And Write data 0 to volume 0
+    And Write data 0 2048 MB to volume 0
     And Create backup 0 for volume 0
     And Wait for backup 0 of volume 0 to exist in backup list
 
