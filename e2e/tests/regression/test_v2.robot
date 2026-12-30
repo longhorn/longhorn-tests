@@ -58,6 +58,10 @@ Mark dm device of volume ${volume_id} on node ${node_id} for deferred removal
     ${dm_output} =    SSH into node ${node_id} and run command    ${command}
     Should Contain    ${dm_output}    ACTIVE (DEFERRED REMOVE)
 
+Cleanup loop block disk test
+    Cleanup test resources
+    Detach loop block disk loop-block-disk on all worker nodes
+
 *** Test Cases ***
 Test V2 Volume Basic
     [Tags]    coretest
@@ -1209,6 +1213,39 @@ Test V2 Sharded Volume Dynamic Provisioning With Expansion
     # the volume can actually hold data beyond its pre-expansion capacity
     When Write 1536 MB data to file data-after-expansion.txt in deployment 0
 
+Test V2 Sharded Volume Repeated Create And Attach
+    [Documentation]    Verify a new v2 sharded volume attaches and becomes healthy every time,
+    ...    with no shard failing on the way. A failed shard can recover before the volume
+    ...    is healthy, so the case watches the shards during the attach, and repeats it.
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/14853
+    IF    '${DATA_ENGINE}' == 'v1'
+        Skip    Test only validate on v2 data engine
+    END
+
+    ${dataLayout} =    Create Dictionary
+    ...    type=sharded
+    ...    mode=erasureCoding
+    ...    dataChunks=2
+    ...    parityChunks=1
+    ...    stripSizeKB=64
+
+    FOR    ${i}    IN RANGE    30
+        Given Create volume 0 with
+        ...    dataEngine=v2
+        ...    size=1Gi
+        ...    numberOfReplicas=1
+        ...    dataLayout=${dataLayout}
+        When Start watching volume 0 shards
+        And Attach volume 0 to node 0
+        Then Wait for volume 0 healthy
+        And Volume 0 shards should not have failed
+        And Detach volume 0 from attached node
+        And Wait for volume 0 detached
+        And Delete volume 0
+        And Wait for volume 0 deleted
+    END
+
 Test V2 Data Engine Disable Uninstall And Reinstall Longhorn
     [Tags]    uninstall    block-disk
     [Documentation]    Verify Longhorn with block disks can be uninstalled after disabling v2 data engine,
@@ -1395,3 +1432,40 @@ Test V2 Volume Reattach With Deferred Remove DM Device
     And Volume deferred-remove should be attached to node 0
     And Mount volume deferred-remove on node 0
     And Check volume deferred-remove filesystem data on node 0 is intact
+
+Test V2 Volume Workload Flush Reaches Replica Disks
+    [Tags]    volume
+    [Documentation]    Verify a FLUSH issued by the workload reaches the disk of every replica.
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/14816
+    ...
+    ...    The test runs fio with one fdatasync per write and checks each replica disk's
+    ...    flush counter. Replicas use file-backed loop devices because the kernel only
+    ...    sends flushes to devices reporting a write back cache; some cloud disks, such as
+    ...    AWS EBS, report write through and their counters would not reflect the workload.
+    ...
+    ...    1. Disable the default block disks and add a loop block disk on every worker.
+    ...    2. Create a 3-replica v2 block volume and a pod with fio.
+    ...    3. Read each replica disk's flush counter.
+    ...    4. Run fio: 4k random writes, queue depth 1, one fdatasync per write.
+    ...    5. Read the counters again. Verify each replica disk recorded at least as many
+    ...    flushes as fio issued fdatasyncs.
+    [Teardown]    Cleanup loop block disk test
+    IF    '${DATA_ENGINE}' == 'v1'
+        Skip    Test only validates the v2 data engine
+    END
+
+    Given Disable default block disks on all worker nodes
+    And Create loop block disk loop-block-disk on all worker nodes
+    And Create storageclass longhorn-test with    dataEngine=v2    numberOfReplicas=3
+    And Create persistentvolumeclaim 0    volume_type=RWO    sc_name=longhorn-test    volumeMode=Block    storage_size=1Gi
+    And Create deployment 0 with persistentvolumeclaim 0
+    ...    block_volume=True
+    ...    args=apk add --no-cache fio && sleep infinity
+    And Wait for volume of deployment 0 healthy
+    And Wait for workloads pods stable    deployment 0
+
+    ${flush_counts_before} =    Get replica disk flush counts of deployment 0 volume
+    ${fdatasyncs} =    Run fdatasync fio in deployment 0 for 30 seconds
+    ${flush_counts_after} =    Get replica disk flush counts of deployment 0 volume
+    Then Replica disk flush counts should follow fdatasyncs    ${flush_counts_before}    ${flush_counts_after}    ${fdatasyncs}

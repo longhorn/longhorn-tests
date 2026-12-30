@@ -20,8 +20,14 @@ class persistentvolumeclaim_keywords:
         claims = self.claim.list(label_selector=f"{LABEL_TEST}={LABEL_TEST_VALUE}")
 
         logging(f'Cleaning up {len(claims)} persistentvolumeclaims')
+        # Issue all deletions first, then wait once, instead of waiting for
+        # each claim and volume one after another.
         for claim in claims:
-            self.delete_persistentvolumeclaim(claim.metadata.name)
+            logging(f'Deleting persistentvolumeclaim {claim.metadata.name}')
+            self.claim.delete(claim.metadata.name, wait=False)
+        for claim in claims:
+            self.claim.wait_for_deleted(claim.metadata.name)
+        for claim in claims:
             volume_name = claim.spec.volume_name
             if volume_name is not None:
                 self.volume.wait_for_volume_deleted(volume_name)
