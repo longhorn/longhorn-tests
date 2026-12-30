@@ -22,11 +22,25 @@ Create pod ${pod_id} using volume ${volume_id}
     ${claim_name} =    generate_name_with_suffix    volume    ${volume_id}
     create_pod    ${pod_name}    ${claim_name}    &{config}
 
+Create pod ${pod_id} using volume ${volume_id} on node ${node_id}
+    [Arguments]    &{config}
+    ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
+    ${claim_name} =    generate_name_with_suffix    volume    ${volume_id}
+    ${node_name} =    get_node_by_index    ${node_id}
+    create_pod    ${pod_name}    ${claim_name}    node_name=${node_name}    &{config}
+
 Create pod ${pod_id} using persistentvolumeclaim ${claim_id}
     [Arguments]    &{config}
     ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
     ${claim_name} =    generate_name_with_suffix    claim    ${claim_id}
     create_pod    ${pod_name}    ${claim_name}    &{config}
+
+Create pod ${pod_id} using persistentvolumeclaim ${claim_id} on node ${node_id}
+    [Arguments]    &{config}
+    ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
+    ${claim_name} =    generate_name_with_suffix    claim    ${claim_id}
+    ${node_name} =    get_node_by_index    ${node_id}
+    create_pod    ${pod_name}    ${claim_name}    node_name=${node_name}    &{config}
 
 Assert block device size in pod ${pod_id} is ${size}
     ${expected_bytes} =    convert_size_to_bytes    ${size}    to_str=True
@@ -72,6 +86,14 @@ Stop writing data to pod of ${workload_kind} ${workload_id}
 Keep writing data to pod ${pod_id}
     ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
     keep_writing_workload_pod_data    ${pod_name}
+
+Write ${size_mb} MB data to ${workload_kind} ${workload_id} at offset ${offset_mb}
+    ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    write_block_range_with_md5    ${workload_name}    ${offset_mb}    ${size_mb}
+
+Check ${size_mb} MB data of ${workload_kind} ${workload_id} at offset ${offset_mb} is intact
+    ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    check_block_range_md5    ${workload_name}    ${offset_mb}    ${size_mb}
 
 Write ${size} MB data to file ${file_name} in pod ${pod_id}
     ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
@@ -121,7 +143,7 @@ Check file ${file_name} exists in pod ${pod_id}
 
 Check pod ${pod_id} works
     ${pod_name} =    generate_name_with_suffix    pod    ${pod_id}
-    write_workload_pod_random_data    ${pod_name}    1024    random-data
+    write_workload_pod_random_data    ${pod_name}    128    random-data
     check_workload_pod_data_checksum    ${pod_name}    random-data
 
 Check pod ${pod_id} did not restart

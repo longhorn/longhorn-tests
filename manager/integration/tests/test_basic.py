@@ -242,9 +242,9 @@ def test_settings(client):  # NOQA
             assert name+" with invalid value " in \
                    str(e.value)
             setting = client.update(setting, value="2")
-            assert setting.value == '{"v1":"2","v2":"2"}'
+            assert setting.value == '{"local":"2","v1":"2","v2":"2"}'
             setting = client.by_id_setting(name)
-            assert setting.value == '{"v1":"2","v2":"2"}'
+            assert setting.value == '{"local":"2","v1":"2","v2":"2"}'
 
         setting = client.update(setting, value=old_value)
         assert setting.value == old_value
@@ -341,7 +341,8 @@ def volume_basic_test(client, volume_name, backing_image="", frontend=VOLUME_FRO
     volume = client.by_id_volume(volume_name)
     if frontend == VOLUME_FRONTEND_NVMF:
         try:
-            dev = nvmf_login(get_volume_endpoint(volume))
+            im_name = common.get_volume_engine(volume).instanceManagerName
+            dev = nvmf_login(get_volume_endpoint(volume), im_name)
             volume_rw_test(dev)
         finally:
             nvmf_logout(get_volume_endpoint(volume))
@@ -6004,8 +6005,8 @@ def test_filesystem_trim(client, fs_type):  # NOQA
 
     assert snap_map[snap14_origin.name].name == snap14_origin.name
     assert snap_map[snap14_origin.name].removed is False
-    assert int(snap_map[snap14_origin.name].size) <= \
-           int(snap14_origin.size) - 100 * Mi
+    # snap14 is not removed, so the trim must not punch it
+    assert snap_map[snap14_origin.name].size == snap14_origin.size
     assert snap_map[snap14_origin.name].parent == snap12_origin.name
 
     # Volume head may record some extra meta info after the file removal.

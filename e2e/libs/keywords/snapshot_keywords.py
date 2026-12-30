@@ -1,4 +1,5 @@
 from snapshot import Snapshot
+from snapshot.crd import CRD
 
 from utility.utility import logging
 from utility.utility import get_retry_count_and_interval
@@ -14,6 +15,18 @@ class snapshot_keywords:
 
     def create_snapshot(self, volume_name, snapshot_id, waiting=True):
         self.snapshot.create(volume_name, snapshot_id, waiting)
+
+    def create_snapshot_cr(self, volume_name, snapshot_name):
+        CRD.create_snapshot_cr(volume_name, snapshot_name)
+
+    def wait_for_snapshot_cr_ready(self, snapshot_name):
+        CRD.wait_for_snapshot_cr_ready(snapshot_name)
+
+    def delete_snapshot_cr_by_name(self, snapshot_name):
+        CRD.delete_snapshot_cr_by_name(snapshot_name)
+
+    def wait_for_snapshot_cr_deleted(self, snapshot_name):
+        CRD.wait_for_snapshot_cr_deleted(snapshot_name)
 
     def create_snapshots_periodically(self, volume_name, interval, duration):
         return self.snapshot.create_periodically(volume_name, float(interval), float(duration))
@@ -181,3 +194,17 @@ class snapshot_keywords:
             time.sleep(self.retry_interval)
         assert False, (f"Timed out waiting for volume {volume_name} to have {count} "
                        f"system-generated snapshots; got {len(system_snapshots)}")
+
+    def wait_for_volume_active_snapshot_count_with_prefix(self, volume_name, prefix, count):
+        count = int(count)
+        matched = []
+        for i in range(self.retry_count):
+            matched = [s.name for s in self.snapshot.list(volume_name)
+                       if s.name.startswith(prefix) and not s.removed]
+            logging(f"Waiting for volume {volume_name} to have {count} active snapshots "
+                    f"with prefix {prefix}, currently {matched} ... ({i})")
+            if len(matched) == count:
+                return
+            time.sleep(self.retry_interval)
+        assert False, (f"Timed out waiting for volume {volume_name} to have {count} active "
+                       f"snapshots with prefix {prefix}; got {matched}")
