@@ -891,3 +891,44 @@ Test Auto Balance Does Not Rebuild Replicas When Longhorn Manager Restarts
     And Volume 0 should have 0 running replicas on node 2
     And Check volume 0 replica names are as recorded
     And Wait for volume 0 healthy
+
+Test Cancelling Stalled Node Eviction Schedules No Extra Replica
+    [Tags]    coretest
+    [Documentation]    Verify that cancelling a stalled node eviction does not schedule
+    ...                extra replicas on the evicted node despite replica-soft-anti-affinity: false.
+    ...
+    ...                Issue: https://github.com/longhorn/longhorn/issues/14208
+    ...
+    ...                - 1. Set replica-soft-anti-affinity to false and replica-auto-balance to disabled.
+    ...                - 2. Disable scheduling and default disk on node 2 to ensure only node 0 and node 1 are schedulable.
+    ...                - 3. Create and attach a 2-replica volume on node 0, verify replicas on node 0 and node 1.
+    ...                - 4. Evict node 1 (which disables scheduling and requests eviction). Eviction stalls because no other node is available.
+    ...                - 5. Cancel eviction on node 1 (unevict node) and poke volume reconcile.
+    ...                - 6. Verify that no additional replica is scheduled on node 1.
+    ...                - 7. Verify volume stays healthy with the same recorded replicas.
+    [Teardown]    Run Keywords    Unevict evicted nodes    AND    Cleanup test resources
+    Given Setting replica-soft-anti-affinity is set to false
+    And Setting replica-auto-balance is set to disabled
+    And Setting replica-disk-soft-anti-affinity is set to true
+    And Setting replica-zone-soft-anti-affinity is set to true
+    And Disable node 2 scheduling
+    And Disable node 2 default disk
+    And Create volume 0 with    numberOfReplicas=2    dataEngine=${DATA_ENGINE}
+    And Attach volume 0 to node 0
+    And Wait for volume 0 attached
+    And Wait for volume 0 healthy
+    And Volume 0 should have 1 running replicas on node 0
+    And Volume 0 should have 1 running replicas on node 1
+    And Volume 0 should have 0 running replicas on node 2
+    And Record volume 0 replica names
+
+    When Evict node 1
+    And Run command and wait for output
+    ...    kubectl get replicas.longhorn.io -n longhorn-system -l longhornvolume=e2e-test-volume-0 -o jsonpath='{.items[?(@.spec.nodeID=="${NODE_1}")].spec.evictionRequested}'
+    ...    true
+    And Unevict evicted nodes
+    And Run command    kubectl annotate volumes.longhorn.io e2e-test-volume-0 --overwrite poke=now -n longhorn-system
+
+    Then Volume 0 should have 1 running replicas on node 1 and no additional scheduling occurs
+    And Check volume 0 replica names are as recorded
+    And Wait for volume 0 healthy
