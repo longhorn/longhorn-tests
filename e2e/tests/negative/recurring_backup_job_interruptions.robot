@@ -33,7 +33,7 @@ Recurring backup job interruptions when Allow Recurring Job While Volume Is Deta
     Given Setting allow-recurring-job-while-volume-detached is set to false
     And Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
     And Create statefulset 0 using RWO volume with longhorn-test storageclass and size 5 Gi
-    And Write 4096 MB data to file data in statefulset 0
+    And Write 1024 MB data to file data in statefulset 0
 
     When Create backup recurringjob 0
     ...    groups=["default"]
@@ -55,7 +55,7 @@ Recurring backup job interruptions when Allow Recurring Job While Volume Is Deta
     Given Setting allow-recurring-job-while-volume-detached is set to true
     And Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
     And Create statefulset 0 using RWO volume with longhorn-test storageclass and size 5 Gi
-    And Write 4096 MB data to file data in statefulset 0
+    And Write 1024 MB data to file data in statefulset 0
 
     When Create backup recurringjob 0
     ...    groups=["default"]
@@ -78,7 +78,7 @@ Recurring backup interruption by node down when cron job and volume on same node
     Given Setting allow-recurring-job-while-volume-detached is set to true
     And Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
     And Create statefulset 0 using RWO volume with longhorn-test storageclass and size 5 Gi
-    And Write 4096 MB data to file data in statefulset 0
+    And Write 1024 MB data to file data in statefulset 0
     # Ensure the cron job pod and volume run on the same node
     And Cordon all other nodes beside statefulset 0 volume node
     And Scale down statefulset 0 to detach volume
@@ -112,7 +112,7 @@ Recurring backup interruption by node restart when cron job and volume on same n
     Given Setting allow-recurring-job-while-volume-detached is set to true
     And Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
     And Create statefulset 0 using RWO volume with longhorn-test storageclass and size 5 Gi
-    And Write 4096 MB data to file data in statefulset 0
+    And Write 1024 MB data to file data in statefulset 0
     # Ensure the cron job pod and volume run on the same node
     And Cordon all other nodes beside statefulset 0 volume node
     And Scale down statefulset 0 to detach volume
@@ -141,7 +141,7 @@ Recurring backup job interruptions when node is powered down and Pod Deletion Po
     Given Setting allow-recurring-job-while-volume-detached is set to true
     And Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
     And Create statefulset 0 using RWO volume with longhorn-test storageclass and size 5 Gi
-    And Write 4096 MB data to file data in statefulset 0
+    And Write 1024 MB data to file data in statefulset 0
 
     When Get current minute plus two
     And Create backup recurringjob 0

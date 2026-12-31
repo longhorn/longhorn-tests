@@ -782,11 +782,22 @@ class CRD(Base):
             f"--rw=write "
             f"--ioengine=libaio "
             f"--direct=1 "
+            f"--iodepth=16 "
+            f"--refill_buffers "
             f"--numjobs=1 "
-            f"--group_reporting"
+            f"--group_reporting 2>&1; "
+            f"echo \"fio exit code: $?\""
         ]
-        logging(f"Prefilling volume {volume_name} with {size} of sequential data using fio")
-        NodeExec(node_name).issue_cmd(cmd)
+        logging(f"Prefilling volume {volume_name} with {size} of sequential data using fio on node {node_name}, endpoint={endpoint}")
+        logging(f"Prefill fio command: {cmd[-1]}")
+        fio_result = NodeExec(node_name).issue_cmd(cmd)
+        logging(f"Prefill fio output for volume {volume_name}:\n{fio_result}")
+
+        # Debug: report the block device size and engine actual size
+        dev_cmd = ["sh", "-c", f"blockdev --getsize64 {endpoint} 2>&1; fio --version 2>&1"]
+        logging(f"Block device size and fio version on {node_name}:\n{NodeExec(node_name).issue_cmd(dev_cmd)}")
+        if not fio_result or "fio exit code: 0" not in fio_result:
+            logging(f"WARNING: prefill fio may have failed for volume {volume_name}, result={fio_result!r}")
 
         # Sync to ensure data is persisted
         sync_cmd = ["sh", "-c", f"sync {endpoint} 2>/dev/null"]
@@ -887,7 +898,10 @@ class CRD(Base):
         endpoint = self.get_endpoint(volume_name)
         logging(f"Keeping writing data to volume {volume_name}")
         res = NodeExec(node_name).issue_cmd(
-            f"while true; do dd if=/dev/urandom of={endpoint} bs=1M count={size} status=none; done > /dev/null 2> /dev/null &")
+            f"while true; do dd if=/dev/urandom of={endpoint} bs=1M count={size} status=none; done > /dev/null 2> /dev/null &",
+            # the writer runs inside the helper pod, keep the pod alive
+            # so the background process is not killed
+            keep_pod=True)
         logging(f"Created process to keep writing data to volume {volume_name}")
 
     def delete_replica(self, volume_name, node_name):
