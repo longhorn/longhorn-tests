@@ -75,6 +75,10 @@ Remove backing image ${backing_image_name} files and set immutable on node ${nod
     remove_backing_image_files_on_node    ${backing_image_name}    ${node_name}
     set_backing_image_folder_immutable_on_node    ${backing_image_name}    ${node_name}
 
+Remove backing image ${backing_image_name} files on node ${node_id}
+    ${node_name} =    get_node_by_index    ${node_id}
+    remove_backing_image_files_on_node    ${backing_image_name}    ${node_name}
+
 Unset backing image ${backing_image_name} folder immutable on node ${node_id}
     ${node_name} =    get_node_by_index    ${node_id}
     set_backing_image_folder_mutable_on_node    ${backing_image_name}    ${node_name}
@@ -129,3 +133,9 @@ Wait for backing image manager pod on node ${node_id} recreated
     ${node_name} =    get_node_by_index    ${node_id}
     wait_for_workload_pods_recreated_by_uid    backing-image-manager    longhorn-system
     ...    longhorn.io/component=backing-image-manager,longhorn.io/node=${node_name}
+
+Count longhorn manager error logs of backing image ${backing_image_name} in the last ${seconds} seconds
+    ${count} =    Run command
+    ...    kubectl logs -n longhorn-system -l app=longhorn-manager -c longhorn-manager --tail=-1 --since=${seconds}s | grep "${backing_image_name}" | grep -ciE "level=(error|warning)" || true
+    ${count} =    Convert To Integer    ${count}
+    RETURN    ${count}
