@@ -141,6 +141,9 @@ Test Setting Update With Valid Value
     default-replica-count    1    {"v1":"1","v2":"1"}
     default-replica-count    {"v1":"5","v2":"10"}    {"v1":"5","v2":"10"}
     disable-revision-counter    {"v1":"false"}    {"v1":"false"}
+    rwx-volume-number-of-connections    0    0
+    rwx-volume-number-of-connections    1    1
+    rwx-volume-number-of-connections    8    8
 
 Test Setting Update With Invalid Value
     [Documentation]    Test that invalid setting updates are rejected and values remain unchanged.
@@ -148,6 +151,10 @@ Test Setting Update With Invalid Value
     disable-revision-counter    {"v2":"true"}
     disable-revision-counter    {"v3":"true"}
     default-replica-count    {}
+    rwx-volume-number-of-connections    -1
+    rwx-volume-number-of-connections    abc
+    rwx-volume-number-of-connections    ${EMPTY}
+    rwx-volume-number-of-connections    1.5
     # disable-revision-counter    {"v1":"true","v2":"true"}
     # unlike rest api, kubectl patch doesn't block the above invalid update,
     # it just ignores the invalid part and update the valid part,

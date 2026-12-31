@@ -552,3 +552,67 @@ Test RWX Warm Mount ControllerPublishVolume Latency
     And Check pod 1 file warm-mount.bin checksum matches checksum 0
     And Wait for sharemanager of volume ${volume_name} running
     And Verify ControllerPublishVolume of volume ${volume_name} on node ${NODE_1} completes within 2 seconds
+
+Test RWX Volume Number Of Connections
+    [Documentation]    Verify rwx-volume-number-of-connections is applied to new RWX mounts only.
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/13330
+    ...
+    ...    1. Verify the default rwx-volume-number-of-connections is 4, create an RWX PVC and deployment.
+    ...       The NFS mount has nconnect=4 and I/O works.
+    ...    2. Change the setting to 8. The existing mount still has nconnect=4.
+    ...    3. Create a new RWX PVC and deployment. The new mount has nconnect=8 and I/O works.
+    ...    4. Change the setting to 0 and create another RWX PVC and deployment.
+    ...       The new mount has no nconnect option and I/O works.
+    ...
+    ...    Note: The fallback logic for missing, invalid, or unreadable settings
+    ...    is already covered by unit tests in longhorn-manager:
+    ...    https://github.com/longhorn/longhorn-manager/blob/master/csi/node_server_test.go#L563
+    ...    https://github.com/longhorn/longhorn-manager/blob/master/csi/node_server_test.go#L600
+    Given Setting rwx-volume-number-of-connections should be 4
+    And Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
+    And Create persistentvolumeclaim 0    volume_type=RWX    sc_name=longhorn-test
+    And Create deployment 0 with persistentvolumeclaim 0
+    And Wait for volume of deployment 0 healthy
+    Then Check deployment 0 NFS mount nconnect is 4
+    And Check deployment 0 works
+
+    When Setting rwx-volume-number-of-connections is set to 8
+    Then Check deployment 0 NFS mount nconnect is 4
+    And Create persistentvolumeclaim 1    volume_type=RWX    sc_name=longhorn-test
+    And Create deployment 1 with persistentvolumeclaim 1
+    And Wait for volume of deployment 1 healthy
+    And Check deployment 1 NFS mount nconnect is 8
+    And Check deployment 1 works
+
+    When Setting rwx-volume-number-of-connections is set to 0
+    And Create persistentvolumeclaim 2    volume_type=RWX    sc_name=longhorn-test
+    And Create deployment 2 with persistentvolumeclaim 2
+    And Wait for volume of deployment 2 healthy
+    Then Check deployment 2 NFS mount nconnect is none
+    And Check deployment 2 works
+
+Test RWX StorageClass NFS Options Override Number Of Connections
+    [Documentation]    Verify StorageClass nfsOptions take precedence over rwx-volume-number-of-connections.
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/13330
+    ...
+    ...    1. Set rwx-volume-number-of-connections to 4.
+    ...    2. Create a StorageClass with nfsOptions without nconnect and an RWX PVC and deployment.
+    ...       The mount has no nconnect option and I/O works.
+    ...    3. Create a StorageClass with nfsOptions vers=4.1,nconnect=2 and a new RWX PVC and deployment.
+    ...       The mount has nconnect=2 and I/O works.
+    Given Setting rwx-volume-number-of-connections is set to 4
+    And Create storageclass longhorn-test-0 with    dataEngine=${DATA_ENGINE}    nfsOptions=vers=4.1,noresvport,timeo=600,retrans=5,softerr
+    And Create persistentvolumeclaim 0    volume_type=RWX    sc_name=longhorn-test-0
+    And Create deployment 0 with persistentvolumeclaim 0
+    And Wait for volume of deployment 0 healthy
+    Then Check deployment 0 NFS mount nconnect is none
+    And Check deployment 0 works
+
+    When Create storageclass longhorn-test-1 with    dataEngine=${DATA_ENGINE}    nfsOptions=vers=4.1,nconnect=2
+    And Create persistentvolumeclaim 1    volume_type=RWX    sc_name=longhorn-test-1
+    And Create deployment 1 with persistentvolumeclaim 1
+    And Wait for volume of deployment 1 healthy
+    Then Check deployment 1 NFS mount nconnect is 2
+    And Check deployment 1 works
