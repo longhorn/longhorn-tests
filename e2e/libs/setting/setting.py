@@ -61,6 +61,9 @@ class Setting:
                 updated_setting = is_json_object(updated_setting)
                 try:
                     value = is_json_object(value)
+                    # Longhorn adds a missing local key to the settings that support the local data engine.
+                    if "local" in updated_setting:
+                        value.setdefault("local", updated_setting["local"])
                     assert updated_setting == value, f"Failed to update setting {key} to {value}, current value is {updated_setting}"
                 except ValueError:
                     assert all(v == value for v in updated_setting.values()), f"Failed to update setting {key} to {value}, current value is {updated_setting}"

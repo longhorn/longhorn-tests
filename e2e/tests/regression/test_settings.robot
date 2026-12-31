@@ -138,8 +138,8 @@ Test Guaranteed Instance Manager CPU Maximum Value
 Test Setting Update With Valid Value
     [Documentation]    Test that valid setting updates are applied correctly.
     [Template]    Update Setting To Valid Value And Verify
-    default-replica-count    1    {"v1":"1","v2":"1"}
-    default-replica-count    {"v1":"5","v2":"10"}    {"v1":"5","v2":"10"}
+    default-replica-count    1    {"local":"1","v1":"1","v2":"1"}
+    default-replica-count    {"v1":"5","v2":"10"}    {"local":"1","v1":"5","v2":"10"}
     disable-revision-counter    {"v1":"false"}    {"v1":"false"}
 
 Test Setting Update With Invalid Value
@@ -307,7 +307,7 @@ Test Install With Different Format Settings
     ...                       data-engine-hugepage-enabled: '{"v2": "false"}'
     ...                   then install Longhorn.
     ...                3. Wait for Longhorn to be running.
-    ...                4. Check that default-replica-count is {"v1":"4","v2":"2"},
+    ...                4. Check that default-replica-count is {"local":"1","v1":"4","v2":"2"},
     ...                   deleting-confirmation-flag is true, and data-engine-hugepage-enabled is {"v2": "false"}.
     Given Setting deleting-confirmation-flag is set to true
     And Uninstall Longhorn
@@ -328,7 +328,7 @@ Test Install With Different Format Settings
     END
 
     Then Wait for longhorn ready
-    And Setting default-replica-count should be {"v1":"4","v2":"2"}
+    And Setting default-replica-count should be {"local":"1","v1":"4","v2":"2"}
     And Setting deleting-confirmation-flag should be true
     And Setting data-engine-hugepage-enabled should be {"v2":"false"}
 
