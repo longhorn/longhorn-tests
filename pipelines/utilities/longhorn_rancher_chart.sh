@@ -39,7 +39,7 @@ install_rancher() {
 
 get_rancher_api_key() {
   while [[ -z "${TOKEN}" ]]; do
-    TOKEN=$(curl -X POST -s -k "https://${RANCHER_HOSTNAME}/v3-public/localproviders/local?action=login" -H 'Content-Type: application/json' -d "{\"username\":\"admin\", \"password\":\"${RANCHER_BOOTSTRAP_PASSWORD}\", \"responseType\": \"json\"}" | jq -r '.token' | tr -d '"')
+    TOKEN=$(curl -X POST -s -k "https://${RANCHER_HOSTNAME}/v3-public/localproviders/local?action=login" -H 'Content-Type: application/json' -d "{\"username\":\"admin\", \"password\":\"${RANCHER_BOOTSTRAP_PASSWORD}\", \"responseType\": \"json\"}" | jq -r '.token // empty' | tr -d '"')
     ARR=(${TOKEN//:/ })
     RANCHER_ACCESS_KEY=${ARR[0]}
     RANCHER_SECRET_KEY=${ARR[1]}
@@ -47,9 +47,63 @@ get_rancher_api_key() {
   done
 }
 
+create_and_wait_catalog() {
+  local repo_name="longhorn-repo"
+  echo "Creating ClusterRepo ${repo_name} for ${RANCHER_CHART_REPO_URI} (${RANCHER_CHART_REPO_BRANCH})..."
+  kubectl apply -f - <<EOF
+apiVersion: catalog.cattle.io/v1
+kind: ClusterRepo
+metadata:
+  name: ${repo_name}
+spec:
+  gitRepo: ${RANCHER_CHART_REPO_URI}
+  gitBranch: ${RANCHER_CHART_REPO_BRANCH}
+EOF
+
+  echo "Waiting for ClusterRepo ${repo_name} to finish downloading..."
+  kubectl wait --for=condition=Downloaded "clusterrepo/${repo_name}" --timeout=300s
+}
+
+wait_rancher_chart_info() {
+  local version="${1}"
+  local need=6
+  local timeout=180
+  local elapsed=0 ok=0 code
+
+  echo "Waiting for Longhorn chart info to be available across all Rancher replicas..."
+  while true; do
+    code=$(curl -s -k -o /dev/null -w '%{http_code}' -u "${RANCHER_ACCESS_KEY}:${RANCHER_SECRET_KEY}" \
+      "https://${RANCHER_HOSTNAME}/v1/catalog.cattle.io.clusterrepos/longhorn-repo?link=info&chartName=longhorn&version=${version//+/%2B}" 2>/dev/null)
+
+    if [[ "${code}" == "200" ]]; then
+      ok=$(( ok + 1 ))
+      if (( ok >= need )); then
+        echo "Catalog longhorn-repo is ready on all replicas (${ok} consecutive 200 OK)."
+        return 0
+      fi
+      sleep 1
+      continue
+    fi
+
+    ok=0
+    if (( elapsed >= timeout )); then
+      echo "ERROR: Timed out waiting for chart info on all replicas after ${elapsed}s (HTTP ${code})" >&2
+      return 1
+    fi
+    echo "Waiting for chart info across all replicas (${elapsed}s/${timeout}s, HTTP ${code})..."
+    sleep 5
+    elapsed=$(( elapsed + 5 ))
+  done
+}
+
 install_longhorn() {
   LONGHORN_NAMESPACE="longhorn-system"
   CHART_VERSION="${1:-${LONGHORN_INSTALL_VERSION}}"
+
+  # ensure catalog exists if install_longhorn is called standalone (e.g. from robot tests)
+  kubectl get clusterrepo longhorn-repo >/dev/null 2>&1 || create_and_wait_catalog
+  wait_rancher_chart_info "${CHART_VERSION}" || exit 1
+
   terraform -chdir="pipelines/utilities/rancher/terraform_install" init
   terraform -chdir="pipelines/utilities/rancher/terraform_install" apply \
             -var="api_url=https://${RANCHER_HOSTNAME}" \
@@ -61,7 +115,27 @@ install_longhorn() {
             -var="longhorn_repo=${LONGHORN_REPO}" \
             -var="registry_url=${REGISTRY_URL}" \
             -var="registry_secret=docker-registry-secret" \
-            -auto-approve -no-color
+            -auto-approve -no-color || exit 1
+
+  echo "Validating Longhorn App deployment status..."
+  local app_status="" elapsed=0 timeout=180
+  while true; do
+    app_status=$(kubectl get app.catalog.cattle.io -n "${LONGHORN_NAMESPACE}" longhorn -o jsonpath='{.status.summary.state}' 2>/dev/null)
+    if [[ "${app_status}" == "deployed" ]]; then
+      echo "Longhorn App V2 release is deployed."
+      break
+    elif [[ "${app_status}" == "failed" ]]; then
+      echo "ERROR: Longhorn App V2 deployment failed." >&2
+      kubectl describe app.catalog.cattle.io -n "${LONGHORN_NAMESPACE}" longhorn >&2
+      exit 1
+    fi
+    if (( elapsed >= timeout )); then
+      echo "WARN: App V2 state is still '${app_status:-pending}' after ${elapsed}s, checking pod status directly..."
+      break
+    fi
+    sleep 5
+    elapsed=$(( elapsed + 5 ))
+  done
   wait_longhorn_status_running
   setup_longhorn_manager_networkpolicy
 }

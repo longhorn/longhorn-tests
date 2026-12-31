@@ -25,14 +25,13 @@ main(){
   if [[ ${DISTRO} == "rhel" ]] || [[ ${DISTRO} == "rockylinux" ]] || [[ ${DISTRO} == "oracle" ]]; then
     apply_selinux_workaround
   fi
+  create_longhorn_namespace
 
   # set debugging mode off to avoid leaking aws secrets to the logs.
   # DON'T REMOVE!
   set +x
   create_aws_secret
   set -x
-
-  create_longhorn_namespace
   install_backupstores
   if [[ "${TF_VAR_cis_hardening}" == true ]]; then
     install_backupstores_networkpolicy
@@ -48,6 +47,7 @@ main(){
 
   install_rancher
   get_rancher_api_key
+  create_and_wait_catalog
 
   if [[ "${LONGHORN_UPGRADE_TEST}" == true ]]; then
     install_longhorn_stable
