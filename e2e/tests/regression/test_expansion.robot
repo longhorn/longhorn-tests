@@ -13,9 +13,16 @@ Resource    ../keywords/sharemanager.resource
 Resource    ../keywords/deployment.resource
 Resource    ../keywords/workload.resource
 Resource    ../keywords/host.resource
+Resource    ../keywords/setting.resource
+Resource    ../keywords/replica.resource
 
 Test Setup    Set up test environment
 Test Teardown    Cleanup test resources
+
+*** Keywords ***
+Restore replica directories and cleanup test resources
+    Restore replica directories
+    Cleanup test resources
 
 *** Test Cases ***
 Test Volume Expansion When Node Disk Is Full
@@ -259,4 +266,95 @@ Test V2 Volume Expansion Race With Attach
         And Delete pod 0
         And Wait for pod 0 deleted
         And Delete persistentvolumeclaim 0 and wait for its volume to be deleted
+    END
+
+Test Volume Expansion When Some Replicas Fail To Expand
+    [Tags]    negative
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/11702
+    ...    Some replicas fail during expansion, and the expansion still completes
+    ...    using the remaining replicas.
+    ...    1. Set replica-replenishment-wait-interval to 60 seconds and disable
+    ...       fast-replica-rebuild-enabled for v2.
+    ...    2. Create a 1Gi volume with 3 replicas and attach it to node 0.
+    ...       The volume is used directly, without a filesystem, so no background
+    ...       filesystem writes can fail the replicas before the expansion starts.
+    ...    3. Write 256 MB data at offset 0 and record its checksum.
+    ...    4. Inject a failure into the replica on node 0.
+    ...       v1: make the replica directory immutable.
+    ...       v2: set the replica head lvol to read-only.
+    ...    5. Expand the volume to 2Gi.
+    ...    6. A FailedExpansion event is recorded, and the expansion completes: the engine currentSize
+    ...       is 2Gi, expansionRequired is false and the volume size is 2Gi.
+    ...       The degraded state is not asserted because the rebuild may already be done.
+    ...    7. The data is intact, and 256 MB data written at offset 1024 MB (beyond the original 1Gi)
+    ...       is intact too.
+    ...    8. Restore the replica directory (v1 only), then the volume becomes healthy again.
+    ...       The injected v2 read-only lvol cannot be reverted.
+    [Teardown]    Restore replica directories and cleanup test resources
+    Given Setting replica-replenishment-wait-interval is set to 60
+    And Setting fast-replica-rebuild-enabled is set to {"v1":"true","v2":"false"}
+    And Create volume 0 with    size=1Gi    dataEngine=${DATA_ENGINE}    numberOfReplicas=3
+    And Attach volume 0 to node 0
+    And Wait for volume 0 attached
+    And Wait for volume 0 healthy
+    And Write 256 MB data to volume 0 at offset 0
+
+    When Inject failures into volume 0 replicas on nodes    0
+    And Expand volume 0 to 2Gi
+
+    Then Wait for volume 0 to have at least 1 FailedExpansion events
+    And Wait for volume 0 engine current size to be 2147483648
+    And Wait for volume 0 expansionRequired to be false
+    And Wait for volume 0 size to be 2Gi
+    And Check 256 MB data of volume 0 at offset 0 is intact
+    And Write 256 MB data to volume 0 at offset 1024
+    And Check 256 MB data of volume 0 at offset 1024 is intact
+
+    When Restore replica directories
+    Then Wait for volume 0 healthy
+    And Check 256 MB data of volume 0 at offset 0 is intact
+
+Test Volume Expansion When All Replicas Fail To Expand
+    [Tags]    negative
+    [Documentation]    Issue: https://github.com/longhorn/longhorn/issues/11702
+    ...    All replicas fail during expansion.
+    ...    1. Create a 1Gi volume with 3 replicas and attach it to node 0.
+    ...       The volume is used directly, without a filesystem, so no background
+    ...       filesystem writes can fail the replicas before the expansion starts.
+    ...    2. Write 256 MB data at offset 0 and record its checksum.
+    ...    3. Inject a failure into the replicas on all 3 nodes.
+    ...       v1: make the replica directories immutable.
+    ...       v2: set the replica head lvols to read-only.
+    ...    4. Expand the volume to 2Gi. A FailedExpansion event is recorded and the expansion does not complete.
+    ...    5. v1: at least 2 FailedExpansion events are recorded (automatic retry), Volume.spec.size is 2Gi,
+    ...       the engine currentSize stays 1Gi and expansionRequired stays true.
+    ...       After the replica directories are restored, the expansion completes and the data is intact.
+    ...    6. v2: an EngineFrontend FailedExpansion event is recorded and the volume becomes faulted.
+    ...       The injected read-only lvols cannot be reverted, so the volume is only cleaned up.
+    [Teardown]    Restore replica directories and cleanup test resources
+    Given Create volume 0 with    size=1Gi    dataEngine=${DATA_ENGINE}    numberOfReplicas=3
+    And Attach volume 0 to node 0
+    And Wait for volume 0 attached
+    And Wait for volume 0 healthy
+    And Write 256 MB data to volume 0 at offset 0
+
+    # Inject failures concurrently on v2 to minimize the race window before expansion and reduce test flakiness.
+    When Inject failures into volume 0 replicas on nodes    0    1    2
+    And Expand volume 0 to 2Gi
+
+    IF    '${DATA_ENGINE}' == 'v1'
+        Then Wait for volume 0 to have at least 2 FailedExpansion events    kind=Engine
+        And Wait for volume 0 spec size to be 2147483648
+        And Wait for volume 0 engine current size to be 1073741824
+        And Wait for volume 0 expansionRequired to be true
+
+        When Restore replica directories
+        Then Wait for volume 0 engine current size to be 2147483648
+        And Wait for volume 0 expansionRequired to be false
+        And Wait for volume 0 healthy
+        And Wait for volume 0 size to be 2Gi
+        And Check 256 MB data of volume 0 at offset 0 is intact
+    ELSE
+        Then Wait for volume 0 to have at least 1 FailedExpansion events    kind=EngineFrontend
+        And Wait for volume 0 faulted
     END
