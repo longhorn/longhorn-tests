@@ -730,3 +730,46 @@ Test Volume Detach During Backup Creation
     And Attach volume 2
     And Wait for volume 2 healthy
     Then Check volume 2 data is backup 1 of volume 0
+
+Test Failed Backup Is Not Pulled Again On Every Backup Target Poll
+    [Documentation]    Verify the backup volume controller does not try to pull a failed local backup
+    ...    from the backup target again on every poll.
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/14354
+    ...
+    ...    Steps:
+    ...    1. Set failed-backup-ttl to 0 and the backup target poll interval to 30s
+    ...    2. Create a volume, write data and create backup 0 successfully
+    ...    3. Write more data and create backup 1 without waiting
+    ...    4. When backup 1 is in progress, its backup_<name>.cfg is already on the backup target.
+    ...       Kill the RustFS process repeatedly to fail the upload. A short outage is not enough,
+    ...       because the S3 client retries. The RustFS data stays, because only the container restarts.
+    ...    5. Backup 1 ends in Error and its cfg is left on the backup target with an empty CreatedTime
+    ...    6. Wait for more than 2 polls. The manager must not pull the failed backup again,
+    ...       i.e. no "is still in progress" line in its logs (each pull ended in a 409 AlreadyExists).
+    ...    7. A later backup still completes
+    Given Setting failed-backup-ttl is set to 0
+    And Set backupstore poll interval to 30 seconds
+    And Create volume 0 with    size=3Gi    numberOfReplicas=3    dataEngine=${DATA_ENGINE}
+    And Attach volume 0
+    And Wait for volume 0 healthy
+    And Write data to volume 0
+    And Create backup 0 for volume 0    wait=False
+    And Wait for volume 0 backup to be in progress
+    ${rustfs_pod}=    Run command and wait for output
+    ...    kubectl get pods -n default -l app=longhorn-test-rustfs -o jsonpath='{.items[0].metadata.name}'
+    ...    longhorn-test-rustfs
+    # Kill the main process (PID 1) of RustFS every 3 seconds for about 90 seconds
+    And Run command    for i in $(seq 1 100); do kubectl exec ${rustfs_pod} -c rustfs -- kill 1; sleep 3; done; true
+    Then Verify backup list contains errors for volume 0
+    And Wait for backupstore ready
+
+    # Wait for more than 2 polls of the backup target, then check the logs of the last 80s
+    When Sleep    90s
+    Then Run command and not expect output
+    ...    kubectl logs -n ${LONGHORN_NAMESPACE} -l app=longhorn-manager -c longhorn-manager --tail=-1 --since=80s | grep "still in progress" || true
+    ...    still in progress
+
+    # The failed backup does not block later backups
+    When Write data to volume 0
+    Then Create backup 1 for volume 0
