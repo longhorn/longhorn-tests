@@ -257,3 +257,35 @@ Setting Allow Node Drain with the Last Healthy Replica protects the last healthy
     When Setting node-drain-policy is set to always-allow
     And Force drain node 2 and expect success
     And Check PDB not exist    instance_manager=${instance_manager_name}
+
+Skip Strict-Local Volume Eviction During Node Drain
+    [Documentation]    Skip strict-local volume eviction during node drain
+    ...    Issue: https://github.com/longhorn/longhorn/issues/8753
+    ...    1. Set skip-strict-local-volume-eviction-on-node-drain to true.
+    ...    2. Set node-drain-policy to block-for-eviction-if-contains-last-replica.
+    ...    3. Create a strict-local, 1-replica volume and a deployment using it.
+    ...    4. Write data to the volume and record its checksum.
+    ...    5. Drain the node where the volume is attached, without force.
+    ...    6. The drain completes, the volume is detached, the replica stays on the node
+    ...       in stopped state, and the instance manager is no longer running on the node.
+    ...    7. Uncordon the node.
+    ...    8. The deployment becomes ready on the original node, the volume is attached
+    ...       and healthy, and the data is intact.
+    Given Setting skip-strict-local-volume-eviction-on-node-drain is set to true
+    And Setting node-drain-policy is set to block-for-eviction-if-contains-last-replica
+    And Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}    dataLocality=strict-local    numberOfReplicas=1
+    And Create persistentvolumeclaim 0    volume_type=RWO    sc_name=longhorn-test
+    And Create deployment 0 with persistentvolumeclaim 0
+    And Wait for volume of deployment 0 healthy
+    And Write 128 MB data to file data.txt in deployment 0
+
+    When Drain volume of deployment 0 volume node
+    Then Wait for volume of deployment 0 detached
+    And Wait for volume of deployment 0 replica on the original node stopped
+    And Check ${DATA_ENGINE} instance manager is not running on drained node
+
+    When Uncordon the drained node
+    Then Wait for volume of deployment 0 attached to the original node and healthy
+    And Wait for deployment 0 pods stable
+    And Check deployment 0 pod is running on node ${last_volume_node}
+    And Check deployment 0 data in file data.txt is intact

@@ -97,8 +97,8 @@ class k8s_keywords:
         for node in nodes:
             set_node_region(node)
 
-    def drain_node(self, node_name):
-        drain_node(node_name)
+    def drain_node(self, node_name, timeout=None):
+        drain_node(node_name, timeout)
 
     def force_drain_node(self, node_name, timeout=None):
         force_drain_node(node_name, timeout)
