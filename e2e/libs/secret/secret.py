@@ -1,6 +1,7 @@
+import base64
 import json
+import os
 import yaml
-
 from kubernetes import client
 from kubernetes.client.rest import ApiException
 
@@ -32,6 +33,25 @@ class Secret():
             "type": "kubernetes.io/dockerconfigjson",
             "stringData": {".dockerconfigjson": json.dumps(docker_config)},
         })
+
+    def create_backup_encryption_secret(self, name, key=None):
+        if not key:
+            key = base64.b64encode(os.urandom(32)).decode('utf-8')
+        logging(f"Creating backup encryption secret {name}")
+        body = {
+            "apiVersion": "v1",
+            "kind": "Secret",
+            "metadata": {
+                "name": name,
+                "namespace": constant.LONGHORN_NAMESPACE,
+                "labels": {"test.longhorn.io": "e2e"}
+            },
+            "type": "Opaque",
+            "stringData": {
+                "LONGHORN_BACKUP_ENCRYPTION_KEY": key
+            }
+        }
+        self.api.create_namespaced_secret(constant.LONGHORN_NAMESPACE, body=body)
 
     def delete(self, name, namespace):
         try:

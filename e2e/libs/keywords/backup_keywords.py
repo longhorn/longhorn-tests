@@ -15,6 +15,29 @@ class backup_keywords:
     def create_backup(self, volume_name, backup_id, wait=True, snapshot_id=None, backupMode="incremental"):
         self.backup.create(volume_name, backup_id, wait, snapshot_id, backupMode)
 
+    def create_backup_should_fail(self, volume_name, backup_id, snapshot_id=None, backupMode="incremental"):
+        failed = False
+        try:
+            self.backup.create(volume_name, backup_id, wait=True, snapshot_id=snapshot_id, backupMode=backupMode)
+        except Exception as e:
+            logging(f"Backup creation failed as expected: {e}")
+            failed = True
+        assert failed, f"Expected backup creation for volume {volume_name} to fail, but it succeeded"
+
+    def assert_backup_encryption_secret(self, volume_name, backup_id, expected_secret):
+        self.backup.assert_backup_encryption_secret(backup_id, volume_name, expected_secret)
+
+    def assert_latest_backup_encryption_secret(self, volume_name, expected_secret):
+        backup = self.backup.get_latest(volume_name)
+        assert backup, f"No backup found for volume {volume_name}"
+        actual_secret = getattr(backup, "backupEncryptionSecret", None)
+        crd = self.backup.get_by_name(backup.name)
+        if crd and "status" in crd:
+            actual_secret = crd["status"].get("backupEncryptionSecret", actual_secret)
+        actual_norm = actual_secret if actual_secret else None
+        expected_norm = expected_secret if expected_secret else None
+        assert actual_norm == expected_norm, f"Expected latest backup encryption secret '{expected_secret}', but got '{actual_secret}'"
+
     def verify_no_error(self, volume_name):
         self.backup.verify_no_error(volume_name)
 

@@ -162,6 +162,8 @@ class Rest(Base):
             for backup in volume.backupStatus:
                 if backup.snapshot != snapshot_name:
                     continue
+                if backup.state == "Error":
+                    raise Exception(f"Backup from snapshot {snapshot_name} failed: {backup.error}")
                 elif backup.state == "Completed":
                     assert backup.progress == 100 and backup.error == "", f"backup = {backup}"
                     completed = True
