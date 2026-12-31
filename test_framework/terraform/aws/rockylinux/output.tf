@@ -31,6 +31,36 @@ output "instance_mapping" {
   )
 }
 
+output "local_engine_node" {
+  depends_on = [
+    aws_volume_attachment.lh_aws_local_engine_volume_att
+  ]
+
+  # the Kubernetes node name, same as the keys of instance_mapping
+  value = var.extra_local_engine_disk ? split(".", aws_instance.lh_aws_instance_worker[0].private_dns)[0] : ""
+}
+
+data "aws_ec2_instance_type" "worker" {
+  count         = var.extra_local_engine_disk ? 1 : 0
+  instance_type = var.lh_aws_instance_type_worker
+}
+
+# the paths of the two EBS volumes attached to the local engine node as /dev/xvdh and /dev/xvdi. A Nitro instance
+# exposes a volume as an NVMe device with the volume ID as its serial number, so use the stable by-id link. A Xen
+# instance (e.g. t2) exposes it as /dev/xvd*.
+output "local_engine_disk_paths" {
+  depends_on = [
+    aws_volume_attachment.lh_aws_ssd_volume_att,
+    aws_volume_attachment.lh_aws_local_engine_volume_att
+  ]
+
+  value = !var.extra_local_engine_disk ? [] : (
+    data.aws_ec2_instance_type.worker[0].hypervisor == "nitro"
+    ? [for v in [aws_ebs_volume.lh_aws_ssd_volume[0], aws_ebs_volume.lh_aws_local_engine_volume[0]] : "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${replace(v.id, "-", "")}"]
+    : ["/dev/xvdh", "/dev/xvdi"]
+  )
+}
+
 output "controlplane_public_ip" {
   depends_on = [
     aws_eip.lh_aws_eip_controlplane

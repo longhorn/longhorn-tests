@@ -158,7 +158,12 @@ resource "rancher2_machine_config_v2" "e2e-machine-config-worker" {
             "storageClassName": "longhorn-1-replica",
             "size": ${var.block_device_size_worker},
             "bootOrder": 2
-        }]
+        }%{ if var.extra_local_engine_disk },
+        {
+            "storageClassName": "longhorn-1-replica",
+            "size": ${var.block_device_size_worker},
+            "bootOrder": 3
+        }%{ endif }]
     }
     EOF
 

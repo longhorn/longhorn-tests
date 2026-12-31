@@ -142,7 +142,12 @@ resource "rancher2_machine_config_v2" "e2e-machine-config-worker" {
             "storageClassName": "harvester-longhorn",
             "size": ${var.block_device_size_worker},
             "bootOrder": 2
-        }]
+        }%{ if var.extra_local_engine_disk },
+        {
+            "storageClassName": "harvester-longhorn",
+            "size": ${var.block_device_size_worker},
+            "bootOrder": 3
+        }%{ endif }]
     }
     EOF
 

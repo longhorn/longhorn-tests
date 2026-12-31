@@ -149,6 +149,11 @@ variable "extra_block_device" {
   default = true
 }
 
+variable "extra_local_engine_disk" {
+  type    = bool
+  default = false
+}
+
 variable "network_stack" {
   type      = string
   default   = "ipv4"
