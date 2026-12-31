@@ -83,3 +83,42 @@ Assert no IO stall on ${workload_kind} ${workload_id} greater than ${threshold_s
     ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
     ${pod_name} =    get_workload_pod_name    ${workload_name}
     assert_no_io_stall    ${pod_name}    ${threshold_sec}
+
+Create loop block disk ${disk_name} on all worker nodes
+    [Documentation]    Create a file-backed loop device on every worker node and add it to
+    ...    Longhorn as block disk ${disk_name}. A loop device reports a write back cache,
+    ...    so the FLUSH requests it receives are counted in /sys/block, which the node's
+    ...    real disk may not do.
+    ${worker_nodes} =    get_worker_nodes
+    FOR    ${node_name}    IN    @{worker_nodes}
+        ${loop_path} =    setup_loop_block_device    ${node_name}    ${disk_name}
+        add_disk    ${disk_name}    ${node_name}    block    ${loop_path}
+    END
+
+Detach loop block disk ${disk_name} on all worker nodes
+    [Documentation]    Detach the loop devices created by "Create loop block disk" and
+    ...    remove their backing files. The Longhorn disk must already be deleted.
+    ${worker_nodes} =    get_worker_nodes
+    FOR    ${node_name}    IN    @{worker_nodes}
+        cleanup_loop_block_device    ${node_name}    ${disk_name}
+    END
+
+Get replica disk flush counts of ${workload_kind} ${workload_id} volume
+    [Documentation]    Return {node: flush count} read from /sys/block for the disk
+    ...    behind each replica of the workload's volume.
+    ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    ${volume_name} =    get_workload_volume_name    ${workload_name}
+    ${counts} =    get_replica_disk_flush_counts    ${volume_name}
+    RETURN    ${counts}
+
+Run fdatasync fio in ${workload_kind} ${workload_id} for ${runtime_sec} seconds
+    [Documentation]    Run 4k random writes with one fdatasync per write against the
+    ...    block volume of the workload pod. Returns the number of fdatasyncs issued.
+    ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
+    ${pod_name} =    get_workload_pod_name    ${workload_name}
+    ${fdatasyncs} =    run_fdatasync_fio_in_pod    ${pod_name}    ${runtime_sec}
+    RETURN    ${fdatasyncs}
+
+Replica disk flush counts should follow fdatasyncs
+    [Arguments]    ${before}    ${after}    ${fdatasyncs}
+    assert_flush_counts_follow_fdatasyncs    ${before}    ${after}    ${fdatasyncs}

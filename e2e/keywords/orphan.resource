@@ -27,3 +27,10 @@ Wait for orphan count to be ${orphan_count}
 
 Cleanup orphans
     delete_orphans
+
+Assert orphans remain unchanged for at least ${period} seconds
+    assert_orphans_unchanged    ${period}
+
+Get data name of orphaned replica
+    ${data_name} =    get_orphaned_replica_data_name
+    RETURN    ${data_name}
