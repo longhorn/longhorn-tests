@@ -84,6 +84,7 @@ class V2_InstanceManager(Base):
             f"-n {constant.LONGHORN_NAMESPACE} -ojson"
         )
         instance_manager_upgrade = None
+        instance_manager_upgrade_status = None
 
         for i in range(self.retry_count):
             try:
@@ -92,22 +93,25 @@ class V2_InstanceManager(Base):
                     (upgrade for upgrade in items if upgrade["spec"]["nodeID"] == node_name),
                     None,
                 )
+                instance_manager_upgrade_status = instance_manager_upgrade["status"]
+                instance_manager_upgrade_status.pop("engines", None)
+                instance_manager_upgrade_status.pop("plannedDetachedReplicas", None)
                 if expected_state == "aborted":
                     reached = instance_manager_upgrade["status"]["abortRequested"]
                 else:
                     reached = instance_manager_upgrade["status"]["state"] == expected_state
                 if reached:
-                    logging(f"Instance manager upgrade on node {node_name} is {expected_state}: {instance_manager_upgrade}")
+                    logging(f"Instance manager upgrade on node {node_name} is {expected_state}: {instance_manager_upgrade_status}")
                     return
             except Exception as e:
                 logging(f"Getting instance manager upgrade on node {node_name} error: {e}")
 
-            logging(f"Waiting for instance manager upgrade on node {node_name} to be {expected_state} ... ({i}): {instance_manager_upgrade}")
+            logging(f"Waiting for instance manager upgrade on node {node_name} to be {expected_state} ... ({i}): {instance_manager_upgrade_status}")
             time.sleep(self.retry_interval)
 
         assert False, (
             f"expect instance manager upgrade on node {node_name} to be {expected_state}, "
-            f"but got {instance_manager_upgrade}"
+            f"but got {instance_manager_upgrade_status}"
         )
 
     def wait_for_instance_manager_image_on_node(self, node_name, expected_image):
