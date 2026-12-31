@@ -14,3 +14,9 @@ class orphan_keywords:
 
     def delete_orphans(self):
         self.orphan.delete_orphans()
+
+    def assert_orphans_unchanged(self, period):
+        self.orphan.assert_orphans_unchanged(period)
+
+    def get_orphaned_replica_data_name(self):
+        return self.orphan.get_orphaned_replica_data_name()
