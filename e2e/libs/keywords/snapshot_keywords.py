@@ -194,8 +194,6 @@ class snapshot_keywords:
             time.sleep(self.retry_interval)
         assert False, (f"Timed out waiting for volume {volume_name} to have {count} "
                        f"system-generated snapshots; got {len(system_snapshots)}")
-<<<<<<< HEAD
-=======
 
     def wait_for_volume_active_snapshot_count_with_prefix(self, volume_name, prefix, count):
         count = int(count)
@@ -226,4 +224,3 @@ class snapshot_keywords:
             time.sleep(self.retry_interval)
         assert False, (f"Timed out waiting for volume {volume_name} to have {count} "
                        f"system-generated snapshot CRs; got {len(system_snapshots)} {system_snapshots}")
->>>>>>> 580398d (test(robot): add test cases Test Snapshot Cleanup Recurring Job With Detached Volume and Test Filesystem Trim Recurring Job With Detached Volume)
