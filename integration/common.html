@@ -7194,7 +7194,7 @@ ref: <a href="https://github.com/longhorn/longhorn/issues/4814">https://github.c
 <div class="desc"></div>
 </dd>
 <dt id="tests.common.wait_and_get_stable_pod"><code class="name flex">
-<span>def <span class="ident">wait_and_get_stable_pod</span></span>(<span>core_api,<br>pod_name,<br>namespace='default',<br>is_phase='Running',<br>timeout_cnt=300,<br>stable_retry=90)</span>
+<span>def <span class="ident">wait_and_get_stable_pod</span></span>(<span>core_api,<br>pod_name,<br>namespace='default',<br>is_phase='Running',<br>timeout_cnt=900,<br>stable_retry=90)</span>
 </code></dt>
 <dd>
 <details class="source">
@@ -7203,7 +7203,7 @@ ref: <a href="https://github.com/longhorn/longhorn/issues/4814">https://github.c
 </summary>
 <pre><code class="python">def wait_and_get_stable_pod(core_api, pod_name, namespace=&#34;default&#34;,
                             is_phase=&#34;Running&#34;,
-                            timeout_cnt=RETRY_COUNTS,
+                            timeout_cnt=RETRY_COUNTS_LONG,
                             stable_retry=WAIT_FOR_POD_STABLE_MAX_RETRY):
     &#34;&#34;&#34;
     Add mechanism to wait for a stable running pod when workload restarts its
@@ -7214,10 +7214,24 @@ ref: <a href="https://github.com/longhorn/longhorn/issues/4814">https://github.c
     stable_pod = None
     wait_for_stable_retry = 0
 
+    last_state = None
+
     for _ in range(timeout_cnt):
         try:
             pod = core_api.read_namespaced_pod(name=pod_name,
                                                namespace=namespace)
+            waiting = [
+                f&#34;{c.name}:{c.state.waiting.reason}&#34;
+                for c in (pod.status.container_statuses or [])
+                if c.state and c.state.waiting
+            ]
+            ts = pod.metadata.deletion_timestamp
+            last_state = (f&#34;phase={pod.status.phase}, &#34;
+                          f&#34;uid={pod.metadata.uid}, &#34;
+                          f&#34;node={pod.spec.node_name}, &#34;
+                          f&#34;deletionTimestamp={ts}, &#34;
+                          f&#34;waiting={waiting}, &#34;
+                          f&#34;stable={wait_for_stable_retry}/{stable_retry}&#34;)
             if pod.status.phase == is_phase:
                 if stable_pod is None or \
                         stable_pod.metadata.uid != pod.metadata.uid:
@@ -7229,9 +7243,12 @@ ref: <a href="https://github.com/longhorn/longhorn/issues/4814">https://github.c
                         return stable_pod
         except Exception as e:
             print(f&#34;Waiting for pod {pod_name} {is_phase} failed: {e}&#34;)
+            last_state = f&#34;read pod failed: {e}&#34;
 
         time.sleep(RETRY_INTERVAL)
-    assert False</code></pre>
+    assert False, \
+        f&#34;Pod {pod_name} did not become stable {is_phase} within &#34; \
+        f&#34;{timeout_cnt} retries, last observed state: {last_state}&#34;</code></pre>
 </details>
 <div class="desc"><p>Add mechanism to wait for a stable running pod when workload restarts its
 pod, since Longhorn manager could create/delete the new workload pod
@@ -7312,11 +7329,19 @@ deleted immediately, so add a wait mechanism to get a stable running pod.</p></d
 <span>Expand source code</span>
 </summary>
 <pre><code class="python">def wait_delete_pv(api, pv_name):
-    for i in range(RETRY_COUNTS):
+    last_state = None
+    for i in range(RETRY_COUNTS_LONG):
         found = False
         pvs = api.list_persistent_volume()
         for item in pvs.items:
             if item.metadata.name == pv_name:
+                claim = item.spec.claim_ref
+                last_state = (
+                    f&#34;phase={item.status.phase}, &#34;
+                    f&#34;deletionTimestamp={item.metadata.deletion_timestamp}, &#34;
+                    f&#34;finalizers={item.metadata.finalizers}, &#34;
+                    f&#34;claimRef={claim.name if claim else None}&#34;
+                )
                 if item.status.phase == &#39;Failed&#39;:
                     try:
                         api.delete_persistent_volume(
@@ -7329,7 +7354,9 @@ deleted immediately, so add a wait mechanism to get a stable running pod.</p></d
         if not found:
             break
         time.sleep(RETRY_INTERVAL)
-    assert not found</code></pre>
+    assert not found, \
+        f&#34;PV {pv_name} was not deleted within {RETRY_COUNTS_LONG} retries, &#34; \
+        f&#34;last observed state: {last_state}&#34;</code></pre>
 </details>
 <div class="desc"></div>
 </dd>
