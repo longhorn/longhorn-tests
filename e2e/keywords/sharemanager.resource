@@ -113,3 +113,10 @@ Wait for sharemanager pod of ${workload_kind} ${workload_id} to be running on no
     ${workload_name} =    generate_name_with_suffix    ${workload_kind}    ${workload_id}
     ${volume_name} =    get_workload_volume_name    ${workload_name}
     wait_for_sharemanager_pod_running_on_node    ${volume_name}    ${node_name}
+
+Create nfs client pod ${pod_name} on network ${network}
+    [Documentation]    Create a privileged pod on the network and install the NFS client in it.
+    ...    The pods spread across nodes, so two clients can mount a volume from different nodes.
+    execute_command    echo '{"apiVersion":"v1","kind":"Pod","metadata":{"name":"${pod_name}","labels":{"test.longhorn.io":"e2e","app":"nfs-client"},"annotations":{"k8s.v1.cni.cncf.io/networks":"${network}"}},"spec":{"affinity":{"podAntiAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":[{"labelSelector":{"matchLabels":{"app":"nfs-client"}},"topologyKey":"kubernetes.io/hostname"}]}},"containers":[{"name":"client","image":"public.ecr.aws/docker/library/alpine:3.20","command":["sleep","infinity"],"securityContext":{"privileged":true}}]}}' | kubectl apply -f -
+    execute_command    kubectl wait --for=condition=Ready pod/${pod_name} --timeout=180s
+    execute_command_in_pod_and_wait_for_output    ${pod_name}    default    apk add --no-cache nfs-utils >/dev/null && command -v mount.nfs    mount.nfs

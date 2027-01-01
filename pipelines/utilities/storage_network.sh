@@ -100,8 +100,9 @@ EOF
 kubectl apply -f nad-fd00-168-0-0.yaml
 
 # for testing endpoint-network-for-rwx-volume
-# create a second nad that reuses the same flannel overlay as nad1
-# just with a different nad name
+# create a second nad on an independent network (its own subnet file and data dir, see
+# SECOND_NETWORK_PREFIX in flannel.sh.tpl), so pods on it get 172.16.<n>.x addresses,
+# which can be told apart from the 192.168.<n>.x addresses of nad1
 cat << EOF > nad-172-16-0-0.yaml
 apiVersion: "k8s.cni.cncf.io/v1"
 kind: NetworkAttachmentDefinition
@@ -112,8 +113,8 @@ spec:
   config: '{
       "cniVersion": "0.3.1",
       "type": "flannel",
-      "subnetFile": "/run/flannel/multus-subnet-192.168.0.0.env",
-      "dataDir": "/var/lib/cni/multus-subnet-192.168.0.0",
+      "subnetFile": "/run/flannel/multus-subnet-172.16.0.0.env",
+      "dataDir": "/var/lib/cni/multus-subnet-172.16.0.0",
       "delegate": {
         "type": "ipvlan",
         "master": "eth1",
@@ -129,6 +130,7 @@ spec:
 EOF
 kubectl apply -f nad-172-16-0-0.yaml
 
+# the IPv6 counterpart of nad-172-16-0-0, an independent network with its own subnet file and data dir
 cat << EOF > nad-fd00-172-16-0.yaml
 apiVersion: "k8s.cni.cncf.io/v1"
 kind: NetworkAttachmentDefinition
@@ -139,8 +141,8 @@ spec:
   config: '{
       "cniVersion": "0.3.1",
       "type": "flannel",
-      "subnetFile": "/run/flannel/multus-subnet-fd00:168.0.0.env",
-      "dataDir": "/var/lib/cni/multus-subnet-fd00.168.0.0",
+      "subnetFile": "/run/flannel/multus-subnet-fd00:172.0.0.env",
+      "dataDir": "/var/lib/cni/multus-subnet-fd00.172.0.0",
       "delegate": {
         "type": "ipvlan",
         "master": "eth1",

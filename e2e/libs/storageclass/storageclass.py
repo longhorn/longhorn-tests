@@ -12,7 +12,7 @@ class StorageClass():
     def __init__(self):
         self.api = client.StorageV1Api()
 
-    def create(self, name, numberOfReplicas, migratable, dataLocality, fromBackup, nfsOptions, dataEngine, encrypted, recurringJobSelector, volumeBindingMode, allowedTopologies, backingImage, backingImageDataSourceType, backingImageDataSourceParameters, nodeSelector, diskSelector, volumeTopology=None, replicaZoneSoftAntiAffinity=None, dataLayout=None, fsType=None, replicaSoftAntiAffinity=None, nvmeTcpNrIoQueues=None, volumeAntiAffinity=None):
+    def create(self, name, numberOfReplicas, migratable, dataLocality, fromBackup, nfsOptions, dataEngine, encrypted, recurringJobSelector, volumeBindingMode, allowedTopologies, backingImage, backingImageDataSourceType, backingImageDataSourceParameters, nodeSelector, diskSelector, volumeTopology=None, replicaZoneSoftAntiAffinity=None, dataLayout=None, fsType=None, replicaSoftAntiAffinity=None, nvmeTcpNrIoQueues=None, volumeAntiAffinity=None, endpointNetwork=None):
 
         filepath = "./templates/workload/storageclass.yaml"
 
@@ -92,6 +92,9 @@ class StorageClass():
 
             if volumeAntiAffinity:
                 manifest_dict['parameters']['volumeAntiAffinity'] = volumeAntiAffinity
+
+            if endpointNetwork:
+                manifest_dict['parameters']['endpointNetwork'] = endpointNetwork
 
             if dataLayout:
                 # dataLayout is a nested config (e.g. {"type": "sharded", "mode": "erasureCoding",

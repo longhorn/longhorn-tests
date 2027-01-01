@@ -125,7 +125,8 @@ locals {
     [aws_vpc.aws_vpc.ipv6_cidr_block],
     # storage network (multus) pod addresses, see STORAGE_NETWORK_PREFIX in user-data-scripts/{flannel,routes}.sh.tpl:
     # node-to-node traffic over eth1 can carry these as the source address
-    ["192.168.0.0/16", "fd00:168::/48"],
+    # the second network (172.16.0.0/16, fd00:172::/32) is used for testing a per-volume endpoint network
+    ["192.168.0.0/16", "172.16.0.0/16", "fd00:168::/48", "fd00:172::/32"],
     # k3s cluster (pod) CIDRs, see --cluster-cidr in user-data-scripts/provision_k3s_server.sh.tpl:
     # pods reach storage network addresses through the host's eth1 routes without encapsulation,
     # so the pod address is the source seen by the security group
