@@ -90,6 +90,12 @@ Disconnect network port ${port_number} of ${engine_type} instance manager networ
     ${pod_name} =    get_instance_manager_pod_on_node    ${node_name}    ${engine_type}
     disconnect_pod_network    ${pod_name}    ${duration}    ${port_number}
 
+Disconnect network of ${engine_type} instance manager on node ${node_id} for ${duration} seconds without waiting
+    [Documentation]    Drop all traffic of the instance manager pod in the background and return immediately.
+    ${node_name} =    get_node_by_index    ${node_id}
+    ${pod_name} =    get_instance_manager_pod_on_node    ${node_name}    ${engine_type}
+    disconnect_pod_network    ${pod_name}    ${duration}    wait=${False}
+
 Limit V1 volume ${volume_id} rebuild traffic from node ${source_node_id} to node ${target_node_id} to ${rate_in_mbit} Mbit
     ${volume_name} =    generate_name_with_suffix    volume    ${volume_id}
     ${source_node_name} =    get_node_by_index    ${source_node_id}
