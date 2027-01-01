@@ -393,14 +393,14 @@ def verify_pods_log_after_time_contains(label_selector, expect_log, test_start_t
         f'Checked pods: {failures}'
     )
 
-def verify_pods_log_after_time_not_contains(label_selector, unexpected_log, test_start_time, namespace=constant.LONGHORN_NAMESPACE):
+def verify_pods_log_after_time_not_contains(label_selector, unexpected_log, test_start_time, namespace=constant.LONGHORN_NAMESPACE, container=None):
     pods = get_pods_by_label_selector(label_selector, namespace)
     if not pods:
         raise AssertionError(
             f"No pods found with label selector '{label_selector}' in namespace '{namespace}'"
         )
     for pod in pods:
-        verify_pod_log_after_time_not_contains(pod, unexpected_log, test_start_time, namespace)
+        verify_pod_log_after_time_not_contains(pod, unexpected_log, test_start_time, namespace, container=container)
 
 def verify_csi_controller_publish_volume_latency(volume_name, node_name, max_seconds, since="10m", namespace=constant.LONGHORN_NAMESPACE):
     # The csi-attacher calls ControllerPublishVolume through the CSI socket of the plugin pod

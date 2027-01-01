@@ -211,8 +211,8 @@ class k8s_keywords:
     def verify_pods_log_after_time_contains(self, label_selector, expect_log, test_start_time, namespace=constant.LONGHORN_NAMESPACE, container=None):
         return verify_pods_log_after_time_contains(label_selector, expect_log, test_start_time, namespace, container)
 
-    def verify_pods_log_after_time_not_contains(self, label_selector, unexpected_log, test_start_time, namespace=constant.LONGHORN_NAMESPACE):
-        return verify_pods_log_after_time_not_contains(label_selector, unexpected_log, test_start_time, namespace)
+    def verify_pods_log_after_time_not_contains(self, label_selector, unexpected_log, test_start_time, namespace=constant.LONGHORN_NAMESPACE, container=None):
+        return verify_pods_log_after_time_not_contains(label_selector, unexpected_log, test_start_time, namespace, container)
 
     def verify_csi_controller_publish_volume_latency(self, volume_name, node_name, max_seconds, since="10m"):
         return verify_csi_controller_publish_volume_latency(volume_name, node_name, max_seconds, since)

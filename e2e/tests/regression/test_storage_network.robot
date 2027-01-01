@@ -13,6 +13,7 @@ Resource    ../keywords/sharemanager.resource
 Resource    ../keywords/storageclass.resource
 Resource    ../keywords/workload.resource
 Resource    ../keywords/volume.resource
+Resource    ../keywords/utab.resource
 
 Test Setup    Set up test environment
 Test Teardown    Cleanup test resources
@@ -264,3 +265,24 @@ Test RWX Volume Endpoint Network Upgrade When Storage Network For RWX Volume Dis
         ...    longhorn-share-manager
     And Write 100 MB data to file data.txt in deployment 0
     And Check deployment 0 data in file data.txt is intact
+
+Test RWX Volume With Endpoint Network Does Not Add Host utab Lines
+    [Tags]    setting    csi    utab
+    [Documentation]    Verify that when endpoint-network-for-rwx-volume is set, the pod mounts
+    ...    and unmounts the RWX volume as before, and the host /run/mount/utab never gets a
+    ...    line for the volume because the NFS mount is made in the CSI plugin container.
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/14501
+    ...
+    ...    Precondition: Storage network configured, and all RWX volumes are detached.
+    ...
+    ...    1. Set endpoint-network-for-rwx-volume to a valid NAD.
+    ...    2. Create a RWX PVC.
+    ...    3. Repeat 5 times: create a pod using the PVC on node 0 and wait for it running,
+    ...       then delete the pod and wait for the volume to be unmounted from the host.
+    ...       The host utab never has a line for the volume.
+    Given Setting endpoint-network-for-rwx-volume is set to kube-system/demo-192-168-0-0
+    And Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
+    And Create persistentvolumeclaim 0    volume_type=RWX    sc_name=longhorn-test
+
+    Then Run RWX stage and unstage cycles for persistentvolumeclaim 0 on node 0    cycles=5    utab_lines_while_mounted=0

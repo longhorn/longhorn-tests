@@ -19,6 +19,7 @@ Resource    ../keywords/longhorn.resource
 Resource    ../keywords/setting.resource
 Resource    ../keywords/metrics.resource
 Resource    ../keywords/node.resource
+Resource    ../keywords/utab.resource
 
 Test Setup    Set up test environment
 Test Teardown    Cleanup test resources
@@ -552,3 +553,86 @@ Test RWX Warm Mount ControllerPublishVolume Latency
     And Check pod 1 file warm-mount.bin checksum matches checksum 0
     And Wait for sharemanager of volume ${volume_name} running
     And Verify ControllerPublishVolume of volume ${volume_name} on node ${NODE_1} completes within 2 seconds
+
+Test RWX Volume Stage And Unstage Does Not Leak Host utab Lines
+    [Tags]    csi    utab
+    [Documentation]    Verify NodeUnstageVolume of a RWX volume unmounts in the host mount
+    ...    namespace, so the host /run/mount/utab does not leak a line per stage.
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/14501
+    ...
+    ...    Precondition: endpoint-network-for-rwx-volume is empty (the default).
+    ...
+    ...    1. Create a RWX PVC.
+    ...    2. Record the line count of the host /run/mount/utab on node 0.
+    ...    3. Repeat 5 times:
+    ...       - Create a pod using the PVC on node 0, wait for it running. The host utab
+    ...         has exactly 1 line for the volume.
+    ...       - Delete the pod and wait for the volume to be unmounted from the host.
+    ...       - The host utab has no line for the volume and the line count is the
+    ...         same as the baseline.
+    ...    4. The longhorn-csi-plugin logs have no unmount failure.
+    Given Setting endpoint-network-for-rwx-volume is set to ${EMPTY}
+    And Get test start time
+    And Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
+    And Create persistentvolumeclaim 0    volume_type=RWX    sc_name=longhorn-test
+
+    When Run RWX stage and unstage cycles for persistentvolumeclaim 0 on node 0    cycles=5
+
+    Then Any app=longhorn-csi-plugin Pods Log Should Not Have Failed to unmount In Container longhorn-csi-plugin After Test Start
+
+Test RWO Volume Stage And Unstage Is Not Affected
+    [Tags]    csi    utab
+    [Documentation]    Verify the RWO volume workflow and the host /run/mount/utab are not
+    ...    affected by the RWX NodeUnstageVolume unmount change.
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/14501
+    ...
+    ...    1. Create a RWO PVC and a pod using it on node 0. Write data to the volume.
+    ...    2. Delete the pod and wait for the volume to be detached.
+    ...    3. Create the pod again. The data is intact.
+    ...    4. The line count of the host /run/mount/utab on node 0 is not changed.
+    Given Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
+    And Create persistentvolumeclaim 0    volume_type=RWO    sc_name=longhorn-test
+    ${baseline_total} =    Get host utab line count on node 0
+
+    When Create pod 0 using persistentvolumeclaim 0 on node 0
+    And Wait for pod 0 running
+    And Write 100 MB data to file data.txt in pod 0
+    And Delete pod 0
+    And Wait for volume of persistentvolumeclaim 0 detached
+    And Create pod 0 using persistentvolumeclaim 0 on node 0
+    And Wait for pod 0 running
+
+    Then Check pod 0 data in file data.txt is intact
+    ${total} =    Get host utab line count on node 0
+    Should Be Equal As Integers    ${total}    ${baseline_total}
+
+Test RWX Volume Unstage After Share Manager Pod Is Replaced
+    [Tags]    csi    utab
+    [Documentation]    Verify the RWX volume can be unstaged after the share-manager pod is
+    ...    replaced, and no host /run/mount/utab line is leaked.
+    ...
+    ...    Issue: https://github.com/longhorn/longhorn/issues/14501
+    ...
+    ...    1. Create a RWX PVC and a pod using it on node 0, wait for it running.
+    ...    2. Delete the share-manager pod and wait for it running again.
+    ...    3. Delete the workload pod and wait for the volume to be unmounted from the host.
+    ...    4. The workload pod is terminated and the volume is detached.
+    ...    5. The host utab has no line for the volume.
+    Given Create storageclass longhorn-test with    dataEngine=${DATA_ENGINE}
+    And Create persistentvolumeclaim 0    volume_type=RWX    sc_name=longhorn-test
+    ${volume_name} =    Get volume name of persistentvolumeclaim 0
+    And Create pod 0 using persistentvolumeclaim 0 on node 0
+    And Wait for pod 0 running
+
+    When Delete sharemanager pod of persistentvolumeclaim 0
+    And Wait for sharemanager pod of persistentvolumeclaim 0 recreation
+    And Wait for sharemanager of volume ${volume_name} running
+    And Delete pod 0
+
+    Then Wait for pod 0 deleted
+    And Wait for volume ${volume_name} unmounted on node 0
+    And Wait for volume of persistentvolumeclaim 0 detached
+    ${leaked} =    Get host utab line count of volume ${volume_name} on node 0
+    Should Be Equal As Integers    ${leaked}    0
